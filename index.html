@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = 'e00cb6086a';</script>
+<script>window.TRACE_VER = '96dc0004cd';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -297,6 +297,9 @@
   .hdslot.on .box { background: var(--ink); border-color: var(--ink); color: var(--ink-fg); } .hdslot.on .box .i { opacity: 1; }
   .hdslot b { display: block; font-size: 15px; font-weight: 600; } .hdslot small { font-size: 12.5px; color: var(--muted); }
   .hdslot.busy small { color: var(--moved); }
+  .hdslot.have { cursor: default; border-style: dashed; } .hdslot.have small { color: var(--new); }
+  .hdslot.have .box { background: var(--new); border-color: var(--new); color: #fff; } .hdslot.have .box .i { opacity: 1; }
+  .hdslot.have { cursor: default; border-style: dashed; } .hdslot.have .box { background: var(--new); border-color: var(--new); color: #fff; } .hdslot.have .box .i { opacity: 1; } .hdslot.have small { color: var(--new); }
   .hdreply { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); font-size: 15px; }
   .holdline { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--new); }
   .holdline .i { width: 14px; height: 14px; flex: none; }
@@ -8653,7 +8656,7 @@ async function holdRead(btn) {
     hd.people = plan.people.join(', ');
     hd.profileId = plan.profileId;
     // what you already offered is what you hold; otherwise pick from the open times
-    const pick = plan.offered.length ? plan.offered : plan.suggestions.slice(0, 2);
+    const pick = plan.offered.length ? plan.offered.filter(t => !t.already) : plan.suggestions.slice(0, 2);
     hd.sel = new Set(pick.map(t => t.start));
     hd.step = 'plan';
     renderHold();
@@ -8686,6 +8689,12 @@ function hdReply(times) {
 }
 
 function hdSlotRow(t, kind) {
+  if (t.already)
+    return (
+      `<div class="hdslot have"><span class="box">${icon('check')}</span>` +
+      `<span class="grow"><b class="tnum">${esc(hdWhen(t.start))}</b>` +
+      `<small>Already on your calendar: ${esc(t.already)}</small></span></div>`
+    );
   const on = hd.sel.has(t.start);
   const local = etDiffers(t.start) ? fmtT(t.start, S.settings.homeTz) + ' your time' : '';
   const note = t.clash ? 'You’re busy then' : kind === 'offered' ? 'You offered this' : 'Free';
@@ -8752,8 +8761,11 @@ function renderHold() {
     const times = hdTimes();
     const newOnes = times.filter(t => !p.offered.some(o => o.start === t.start));
     const reply = newOnes.length ? hdReply(times) : '';
+    const allThere = p.offered.length && p.offered.every(t => t.already);
     const label = !times.length
-      ? 'Pick a time to hold'
+      ? allThere
+        ? 'Already on your calendar'
+        : 'Pick a time to hold'
       : 'Hold ' + (times.length === 1 ? 'this time' : times.length + ' times') + (reply ? ' & copy reply' : '');
     html +=
       `<div class="hdwhat"><label><span>Meeting</span><input class="in" id="hdName" maxlength="80" ` +
