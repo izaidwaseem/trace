@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = 'fea5556aa6';</script>
+<script>window.TRACE_VER = 'b5dafe8fee';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -416,6 +416,8 @@
   .sf-send .i { width: 15px; height: 15px; }
   .setico { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: var(--surface-2); flex: none; }
   .setico .i { width: 19px; height: 19px; }
+  .ivfoot { display: flex; gap: 8px; flex-wrap: wrap; }
+  .ivfoot .btn { flex: 1 1 0; min-width: 0; }
   .ivhero { background: var(--surface); border: 1px solid var(--line); border-radius: 20px; padding: 16px; display: grid; gap: 8px; }
   .ivh-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .ivh-count { font: 600 13px var(--mono); background: var(--surface-2); padding: 3px 8px; border-radius: 8px; }
@@ -631,7 +633,8 @@
   .ask .i { width: 14px; height: 14px; margin-top: 2px; flex: none; }
   .clashline .i { width: 13px; height: 13px; vertical-align: -2px; margin-right: 4px; }
   .row .srcin { color: var(--faint); font-size: 12.5px; white-space: nowrap; }
-  .rvnotes { display: grid; gap: 4px; padding: 0 4px; font-size: 12.5px; color: var(--muted); }
+  .notice.rvnotes { background: var(--surface-2); color: var(--muted); font-size: 13px; }
+  .notice.rvnotes .grow { display: grid; gap: 4px; }
   .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
   .choice { display: grid; gap: 2px; text-align: left; padding: 9px 11px; border-radius: 10px; border: 1.5px solid var(--line-strong);
     background: var(--surface); font-size: 14px; font-variant-numeric: tabular-nums; min-width: 0; }
@@ -1193,7 +1196,7 @@ const GROUPS = [
   { kind: 'new', label: 'New', on: true },
   { kind: 'moved', label: 'Moved', on: true },
   { kind: 'changed', label: 'End time changed', on: true },
-  { kind: 'canceled', label: 'Cancelled', hint: 'Shown as cancelled in the photo. Ticked ones are removed.', on: true },
+  { kind: 'canceled', label: 'Cancelled', hint: 'Ticked ones are removed from your calendar.', on: true },
   {
     kind: 'missing',
     label: 'Not in the photo',
@@ -1203,7 +1206,7 @@ const GROUPS = [
   {
     kind: 'mine',
     label: 'Your own meetings, not in the photo',
-    hint: 'You added these yourself for this project. Ticked ones are removed from your calendar. Relay ticks the ones the photo shows at a new time.',
+    hint: 'You added these yourself. Ticked ones are removed; Relay ticks the ones the photo shows at a new time.',
     on: false
   }
 ];
@@ -2425,14 +2428,16 @@ function renderReview() {
     side += `<div class="notice warn">${icon('info')}<span class="grow">${esc(w)}</span></div>`;
   });
   const quietNotes = warns.filter(w => !loud(w));
-  if (quietNotes.length) side += `<div class="rvnotes">${quietNotes.map(w => `<div>${esc(w)}</div>`).join('')}</div>`;
+  if (quietNotes.length)
+    side +=
+      `<div class="notice rvnotes">${icon('info')}<span class="grow">` +
+      `${quietNotes.map(w => `<div>${esc(w)}</div>`).join('')}</span></div>`;
 
   let html = '';
   if (look.length) {
     html +=
       `<div class="section"><div class="ghead">Needs a quick look <span class="cnt">${look.length}</span></div>
-      <div class="hint">The photo was hard to read here. Compare with it, then tick what’s right.</div>` +
-      `<div class="group">`;
+      <div class="hint">Hard to read in the photo. Check these against it.</div>` + `<div class="group">`;
     look.forEach(it => {
       html += rowHtml(
         it,
@@ -2474,7 +2479,7 @@ function renderReview() {
     html +=
       `<details class="section"><summary class="ghead" style="cursor:pointer;list-style:none">` +
       `${icon('chevdown')} Already over <span class="cnt">${over.length}</span></summary>
-      <div class="hint">These meetings have ended, so Relay leaves them as they are. Tick one if you still want it changed.</div><div class="group">`;
+      <div class="hint">Already over, so left as they are. Tick one to change it anyway.</div><div class="group">`;
     over.forEach(it => {
       html += rowHtml(
         it,
@@ -3192,7 +3197,7 @@ async function renderSettings() {
     </div>
     <button class="btn ink block" id="sSave" data-sec="calendars ai">Save settings</button>
 
-    <div class="section" data-sec="test"><div class="eyebrow">Test${testTip}</div><div class="group"><div class="pad">
+    <div class="section" data-sec="calendars"><div class="eyebrow">Test writing to your calendar${testTip}</div><div class="group"><div class="pad">
       <div class="small">Adds a "Relay test event" at the next full hour today, using the normal review and Apply steps. No photo or AI is used. Remove it afterwards with Undo.</div>
       <label class="f"><span>As project</span><select class="in" id="tProj">${projOpts}</select></label>
       <button class="btn block" id="tSample" type="button">Add a sample event for today</button>
@@ -3300,7 +3305,7 @@ async function renderSettings() {
 /* Settings is a short menu; each row opens its own section (the others stay hidden). */
 let setSec = '';
 const SET_SECS = [
-  ['calendars', 'listcheck', 'Calendars', () => 'Main calendar, connected accounts, interview calendars, sharing'],
+  ['calendars', 'listcheck', 'Calendars', () => 'Main calendar, accounts, interview calendars, sharing, test'],
   ['notify', 'bell', 'Notifications', () => pushMenuLine()],
   ['projects', 'repeat', 'Projects', () => (S.profiles || []).map(p => p.project).join(', ') || 'None yet'],
   ['ai', 'double', 'AI model', () => 'Photo reading and voice notes'],
@@ -3310,8 +3315,7 @@ const SET_SECS = [
     'moon',
     'Appearance',
     () => ({ system: 'System', light: 'Light', dark: 'Dark' })[getTheme()] || 'System'
-  ],
-  ['test', 'check', 'Test', () => 'Check Relay can write to your calendar']
+  ]
 ];
 function setMenuHtml() {
   return `<div class="group setmenu" data-sec="">${SET_SECS.map(
@@ -6886,7 +6890,7 @@ function ivRowHtml(x, tz, now) {
   const subLine = sub ? `<span class="ivr-s">${esc(sub)}</span>` : '';
   const dot = st && !past && st[0] !== 'ok' && st[0] ? `<i class="sdot ${st[0]}" title="${esc(st[1])}"></i>` : '';
   return (
-    `<button type="button" class="ivr ${past ? 'past' : ''} ${x.resp === 'declined' || x.handed ? 'dim' : ''}" ` +
+    `<button type="button" class="ivr ${past ? 'past' : ''} ${x.resp === 'declined' ? 'dim' : ''}" ` +
     `data-ivd="${esc(x.id)}">
     <span class="ivr-t tnum">${esc(fmtT(x.start, tz))}<small>${dur}</small></span>
     <span class="ivr-b"><span class="ivr-n">${esc(ivName(x))}</span>${subLine}</span>
@@ -6917,7 +6921,7 @@ function ivHeroHtml(x, tz) {
     <div class="ivh-when tnum"><b>${when}</b> your time${theirs}${round}</div>
     ${stPill}
     <div class="ivh-acts">${joinBtn}` +
-    `<button class="btn sm ghost" type="button" data-ivd="${esc(x.id)}">Details</button></div>
+    `<button class="btn sm" type="button" data-ivd="${esc(x.id)}">Details</button></div>
   </div>`
   );
 }
@@ -7040,7 +7044,6 @@ function renderIv() {
         `<div class="notice warn">${icon('info')}<span class="grow small">` +
         `${bad.map(b => `<b>${esc(b.name || 'Other calendars')}</b>: ${esc(b.error)}`).join('<br>')}` +
         `. Busy times there aren't checked.</span></div>`;
-    html += `<button class="btn ink block" id="ivNew" type="button">${icon('plus')}Schedule an interview</button>`;
   } else {
     if (ivl.pastLater || ivl.pastStale) loadPast();
     if (ivl.pastLater) {
@@ -7064,10 +7067,10 @@ function renderIv() {
         `${ivWho ? ' for ' + esc(ivWho) : ''}.</div></div>`;
   }
   html +=
-    `<div class="voicecard"><button class="vc-main" id="ivCheckOpen" type="button">
-      <span class="vc-ico" style="background:var(--surface-2);color:var(--fg)">${icon('listcheck')}</span>
-      <span class="vc-txt"><b>Check Jett’s sheet</b>` +
-    `<span>Paste rows, see which are in your calendar</span></span></button>${icon('chev', 'chev')}</div>`;
+    `<div class="ivfoot">` +
+    (ivTab === 'up' ? `<button class="btn" id="ivNew" type="button">${icon('plus')}Schedule</button>` : '') +
+    `<button class="btn" id="ivCheckOpen" type="button" title="Paste rows, see which are in your calendar">` +
+    `${icon('listcheck')}Jett’s sheet</button></div>`;
   el.innerHTML = html;
   bindIvSeg();
   bindIvRows(el);
