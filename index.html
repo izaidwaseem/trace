@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = '59f1e98e4a';</script>
+<script>window.TRACE_VER = 'bfcd577e77';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -2389,6 +2389,7 @@ function prepReview() {
     } // a guessed move waits for you
     if (it.maybe) it.sel = false;
     if (it.check === 'cancel' || (it.check === 'single' && it.checkBy === 'second')) it.sel = false;
+    it.est0 = !!it.estimated; // editing clears estimated; the read log still wants to know
     if (it.alt) {
       it.optA = { start: it.start, end: it.end, date: it.date };
       it.pick = 0;
@@ -2631,27 +2632,48 @@ function renderReview() {
   updateApply();
 }
 
-/** Rows where the photo was hard to read (the two readings disagreed or were unsure): shown with one plain question. */
+/** Rows where the photo was hard to read: the server says why (it.look), and each reason has one plain question. */
 function needsLook(it) {
-  if (it.edited || it.ignore || !['new', 'moved', 'changed'].includes(it.kind)) return false;
-  return !!(it.alt || it.maybe || it.check === 'single' || it.check === 'cancel' || it.confidence === 'low');
+  return !it.edited && !it.ignore && !!it.look;
 }
+const LOOK_Q = {
+  alt: 'Which time is right? Tap the one in the photo.',
+  altDay: 'Which day is it on? Tap the one in the photo.',
+  maybe: 'Did it move? Tick it if the photo shows the new time.',
+  cancel: 'Still on? It may be cancelled. Tick it to add it.',
+  only1: 'Is this in the photo? Tick it if you see it.',
+  only2: 'Is this in the photo? Tick it if you see it.',
+  low: 'Is this right? Compare with the photo.'
+};
 function lookQ(it) {
   if (!needsLook(it)) return '';
-  if (it.alt)
-    return dayDiffers(it)
-      ? 'Which day is it on? Tap the one in the photo.'
-      : 'Which time is right? Tap the one in the photo.';
-  if (it.maybe && it.kind === 'changed') return 'Did the end time change? Tick it if the photo shows a new end.';
-  if (it.maybe) return 'Did it move? Tick it if the photo shows the new time.';
-  if (it.check === 'cancel') return 'Still on? It may be cancelled. Tick it to add it.';
-  if (it.check === 'single') return 'Is this in the photo? Tick it if you see it.';
-  return 'Is this right? Compare with the photo.';
+  if (it.look === 'maybe' && it.kind === 'changed')
+    return 'Did the end time change? Tick it if the photo shows a new end.';
+  return LOOK_Q[it.look] || LOOK_Q.low;
 }
-/** Double-check put this meeting on two different days (compare in the home time zone). */
-function dayDiffers(it) {
-  if (!it.alt || !it.optA) return false;
-  return fmtDay(it.optA.start, review.homeTz) !== fmtDay(it.alt.start, review.homeTz);
+/** The two readings put this meeting on different days. */
+const dayDiffers = it => it.look === 'altDay';
+
+/** How you answered this review, for the read log (counts only, no titles): per question
+ *  [asked, kept as read, took the second reading, edited, left out]. */
+function reviewOutcome() {
+  const o = { rows: 0, ticked: 0, edited: 0, unasked: 0, unaskedEst: 0, q: {} };
+  review.items.forEach(it => {
+    if (!['new', 'moved', 'changed'].includes(it.kind) || it.past) return;
+    const on = it.sel && !it.ignore;
+    o.rows++;
+    if (on) o.ticked++;
+    if (it.edited) o.edited++;
+    if (!it.look) {
+      if (it.edited) o.unasked++;
+      if (it.edited && it.est0) o.unaskedEst++;
+      return;
+    }
+    const a = (o.q[it.look] = o.q[it.look] || [0, 0, 0, 0, 0]);
+    a[0]++;
+    a[it.edited ? 3 : !on ? 4 : it.pick === 1 ? 2 : 1]++;
+  });
+  return o;
 }
 function rowHtml(it, g) {
   const r = review;
@@ -2955,6 +2977,8 @@ async function applyNow() {
         range: review.range ? review.range.label : '',
         rangeStart: review.range ? review.range.start : '',
         actions: clean,
+        readId: review.readId || '',
+        outcome: reviewOutcome(),
         model:
           review.doubleCheck && review.doubleCheck.models ? review.doubleCheck.models.join(' + ') : review.model || ''
       });
@@ -2989,6 +3013,8 @@ async function markSynced() {
         range: review.range ? review.range.label : '',
         rangeStart: review.range ? review.range.start : '',
         actions: [],
+        readId: review.readId || '',
+        outcome: reviewOutcome(),
         model: review.model || ''
       });
       dropQueued();
