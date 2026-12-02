@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = '09aeb4d9e7';</script>
+<script>window.TRACE_VER = '8e953394ef';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -277,8 +277,8 @@
   /* a held time: offered to someone, not confirmed yet */
   .tdhold { cursor: default; background: var(--moved-soft); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--moved) 45%, transparent); border-radius: 12px; }
   .tdhold .tdr-n .i { width: 15px; height: 15px; color: var(--moved); flex: none; }
-  .tdhold-acts { display: flex; align-items: center; gap: 2px; flex: none; }
-  .tdhold-acts .iconbtn { width: 36px; height: 36px; }
+  .tdhold { flex-wrap: wrap; row-gap: 8px; } .tdhold .tdr-s, .tdhold .tdr-x { white-space: normal; }
+  .tdhold-acts { display: flex; align-items: center; gap: 8px; flex-basis: 100%; padding-left: calc(86px + 12px); } /* own line, under the name */
   /* Find a time */
   .hdtext { width: 100%; min-height: 104px; resize: vertical; font: inherit; line-height: 1.45; }
   .hdthumbs { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -299,7 +299,10 @@
   .hdslot.busy small { color: var(--moved); }
   .hdslot.have { cursor: default; border-style: dashed; } .hdslot.have small { color: var(--new); }
   .hdslot.have .box { background: var(--new); border-color: var(--new); color: #fff; } .hdslot.have .box .i { opacity: 1; }
-  .hdslot.have { cursor: default; border-style: dashed; } .hdslot.have .box { background: var(--new); border-color: var(--new); color: #fff; } .hdslot.have .box .i { opacity: 1; } .hdslot.have small { color: var(--new); }
+  .hdhave { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: var(--r-md); background: color-mix(in srgb, var(--new) 12%, transparent); }
+  .hdhave .i { width: 20px; height: 20px; flex: none; color: var(--new); margin-top: 1px; }
+  .hdhave span { display: grid; gap: 3px; } .hdhave small { font-size: 13px; color: var(--muted); }
+  .hdmore { justify-self: center; font-size: 14px; color: var(--muted); padding: 4px 8px; }
   .hdreply { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); font-size: 15px; }
   .holdline { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--new); }
   .holdline .i { width: 14px; height: 14px; flex: none; }
@@ -3914,8 +3917,8 @@ function tdRow(e, tz, now, extra) {
       `<span class="tdr-x">${esc(name)}</span></span>` +
       `<span class="tdr-s">Held${esc(of)} · others see “Busy”</span></span>
     <span class="tdhold-acts"><button class="btn sm ink" type="button" data-hok="${esc(e.id)}">Confirm</button>` +
-      `<button class="iconbtn" type="button" data-hrel="${esc(e.id)}" aria-label="Release this held time">` +
-      `${icon('x')}</button></span></div>`
+      `<button class="btn sm ghost" type="button" data-hrel="${esc(e.id)}">${esc(holdReleaseLabel(e.hold.n))}` +
+      `</button></span></div>`
     );
   }
   if (e.block)
@@ -8657,6 +8660,7 @@ async function holdRead(btn) {
     const plan = await run('holdRead', { images: hd.images.map(({ data, mime }) => ({ data, mime })), text: hd.text });
     if (!hd) return;
     hd.plan = plan;
+    hd.more = false;
     hd.title = plan.title;
     hd.people = plan.people.join(', ');
     hd.profileId = plan.profileId;
@@ -8766,12 +8770,21 @@ function renderHold() {
     const times = hdTimes();
     const newOnes = times.filter(t => !p.offered.some(o => o.start === t.start));
     const reply = newOnes.length ? hdReply(times) : '';
-    const allThere = p.offered.length && p.offered.every(t => t.already);
     const label = !times.length
-      ? allThere
-        ? 'Already on your calendar'
-        : 'Pick a time to hold'
+      ? 'Pick a time to hold'
       : 'Hold ' + (times.length === 1 ? 'this time' : times.length + ' times') + (reply ? ' & copy reply' : '');
+    if (hdBooked() && !h.more) {
+      // the chat's meeting is already booked: say so, and keep other times one tap away
+      html +=
+        `<div class="hdhave">${icon('check')}<span><b>This meeting is already on your calendar</b>` +
+        `<small>Nothing to hold or reply. Relay found the time you offered.</small></span></div>` +
+        `<div class="hdslots">${offered}</div>` +
+        `<div class="actions"><button class="btn ink block" type="button" id="hdDone">Done</button></div>` +
+        `<button type="button" class="linkbtn hdmore" id="hdMore">Offer other times anyway</button>`;
+      sheetPaint(el, html);
+      bindHold();
+      return;
+    }
     html +=
       `<div class="hdwhat"><label><span>Meeting</span><input class="in" id="hdName" maxlength="80" ` +
       `value="${esc(h.title)}"></label><label><span>With</span><input class="in" id="hdWith" maxlength="120" ` +
@@ -8793,6 +8806,12 @@ function renderHold() {
   }
   sheetPaint(el, html);
   bindHold();
+}
+
+/** Every time you offered is already a meeting on your calendar. */
+function hdBooked() {
+  const o = hd.plan.offered;
+  return o.length > 0 && o.every(t => t.already);
 }
 
 /** The picked times, in order. */
@@ -8835,6 +8854,14 @@ function bindHold() {
     return;
   }
   if (hd.step !== 'plan') return;
+  if ($('hdDone')) {
+    $('hdDone').onclick = closeHold;
+    $('hdMore').onclick = () => {
+      hd.more = true;
+      renderHold();
+    };
+    return;
+  }
   $('hdName').oninput = () => (hd.title = $('hdName').value);
   $('hdWith').oninput = () => (hd.people = $('hdWith').value);
   body.querySelectorAll('[data-hdp]').forEach(
@@ -8899,6 +8926,9 @@ async function holdUndo(hist) {
 }
 
 /** Confirm or release a held time from Today. */
+/** Releasing one held time releases the whole group, so the button says how many. */
+const holdReleaseLabel = n => (n > 2 ? 'Release all ' + n : n === 2 ? 'Release both' : 'Release');
+
 async function holdAct(kind, id, btn) {
   // the row is tight: spinner only, and the other button waits
   const other = [...((btn.parentNode && btn.parentNode.querySelectorAll('button')) || [])].filter(b => b !== btn);
