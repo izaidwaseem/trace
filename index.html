@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = '2f59bf1533';</script>
+<script>window.TRACE_VER = 'e921097310';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -1638,6 +1638,10 @@ function prepReview() {
       if (it.maybe) it.sel = false;
       if (it.check === 'cancel' || (it.check === 'single' && it.checkBy === 'second')) it.sel = false;
       if (it.alt) { it.optA = { start: it.start, end: it.end, date: it.date }; it.pick = 0; }
+      // already over (old and new times): changing it now makes no difference, so it isn't offered
+      const ends = [it.end, it.oldEnd].filter(x => x != null);
+      it.past = !it.allDay && ends.length > 0 && Math.max(...ends) < Date.now() && it.kind !== 'unchanged' && it.kind !== 'ignored';
+      if (it.past) it.sel = false;
     });
 }
 async function runSample(profileId) {
@@ -1658,12 +1662,12 @@ $('upIn').onchange = onFiles;
 /* ───────── review ───────── */
 function renderReview() {
   const r = review, p = prof(r.profileId);
-  const n = k => r.items.filter(i => i.kind === k && !needsLook(i)).length;
-  const look = r.items.filter(needsLook), off = i => (i.kind === 'missing' || i.kind === 'mine') && !i.sel;
+  const n = k => r.items.filter(i => i.kind === k && !needsLook(i) && !i.past).length;
+  const look = r.items.filter(i => needsLook(i) && !i.past), off = i => !i.past && (i.kind === 'missing' || i.kind === 'mine') && !i.sel;
   const pills = [];
   if (look.length) pills.push(`<span class="pill moved">${look.length} to look at</span>`);
   if (n('new')) pills.push(`<span class="pill new">${n('new')} new</span>`);
-  if (n('moved') + n('changed')) pills.push(`<span class="pill moved">${n('moved') + n('changed')} moved</span>`);
+  if (n('moved') + n('changed')) pills.push(`<span class="pill moved">${n('moved') + n('changed')} changed</span>`);
   if (n('canceled')) pills.push(`<span class="pill remove">${n('canceled')} cancelled</span>`);
   if (n('unchanged')) pills.push(`<span class="pill">${n('unchanged')} already there</span>`);
 
@@ -1690,7 +1694,7 @@ function renderReview() {
     html += `</div></div>`;
   }
   GROUPS.forEach(g => {
-    const list = r.items.filter(i => i.kind === g.kind && !needsLook(i) && !off(i));
+    const list = r.items.filter(i => i.kind === g.kind && !needsLook(i) && !off(i) && !i.past);
     if (!list.length) return;
     html += `<div class="section"><div class="ghead">${esc(g.label)} <span class="cnt">${list.length}</span></div>
       ${g.hint ? `<div class="hint">${esc(g.hint)}</div>` : ''}<div class="group">`;
@@ -1704,6 +1708,13 @@ function renderReview() {
     html += `<details class="section"><summary class="ghead" style="cursor:pointer;list-style:none">${icon('chevdown')} Not in the photo <span class="cnt">${gone.length}</span></summary>
       <div class="hint">Usually just outside the photo. Nothing changes unless you tick one.</div><div class="group">`;
     gone.forEach(it => { html += rowHtml(it, GROUPS.find(g => g.kind === it.kind)); });
+    html += `</div></details>`;
+  }
+  const over = r.items.filter(i => i.past);
+  if (over.length) {
+    html += `<details class="section"><summary class="ghead" style="cursor:pointer;list-style:none">${icon('chevdown')} Already over <span class="cnt">${over.length}</span></summary>
+      <div class="hint">These meetings have ended, so Relay leaves them as they are. Tick one if you still want it changed.</div><div class="group">`;
+    over.forEach(it => { html += rowHtml(it, GROUPS.find(g => g.kind === it.kind)); });
     html += `</div></details>`;
   }
   const quiet = r.items.filter(i => i.kind === 'unchanged' || i.kind === 'ignored');
@@ -1720,7 +1731,7 @@ function renderReview() {
       <div class="muted">The AI couldn't find any meetings in this photo. Try again with the calendar filling the frame, taken straight on, without glare.</div></div>
       <div class="stack"><button class="btn ink block" id="retake">${icon('camera')}Take the photo again</button>
       <button class="btn ghost block" id="retry">Read this photo again</button></div>` + html;
-  } else if (!r.items.some(i => ['new', 'moved', 'changed', 'canceled', 'missing', 'mine'].includes(i.kind))) {
+  } else if (!r.items.some(i => !i.past && ['new', 'moved', 'changed', 'canceled', 'missing', 'mine'].includes(i.kind))) {
     html = `<div class="done-hero"><span class="badge">${icon('check')}</span><h2>All caught up</h2>
       <div class="muted">Everything in this photo is already in your calendar.</div></div>` + html;
   }
