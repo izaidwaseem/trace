@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = 'e0d65e2190';</script>
+<script>window.TRACE_VER = '24f9e1745f';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -8101,11 +8101,12 @@ async function reviewHand(x, to, btn) {
           ? `${icon('info')}<span>${r.seen ? 'Couldn’t check' : 'Can’t see'} whether ${esc(r.name)} is free.</span>`
           : `${icon('clash')}<span>${esc(r.name)} is busy ${esc(fmtT(r.busy.start, tz))} – ` +
             `${esc(fmtT(r.busy.end, tz))}. You can still hand it over.</span>`;
-    const cleanCopy = hsCleanNote(r.left);
+    const cleanCopy = hsCleanNote(r);
     const staysNote =
       `Yours stays, marked “Handed to ${esc(r.name)}”, and stops blocking your time. Undo takes it all back` +
       (hsMail ? ' and emails them that it’s cancelled.' : '.');
-    const preview = r.lines.map(l => `<span>${esc(l.length > 70 ? l.slice(0, 68) + '…' : l)}</span>`).join('');
+    const preview =
+      hsWhereHtml(r) + r.lines.map(l => `<span>${esc(l.length > 70 ? l.slice(0, 68) + '…' : l)}</span>`).join('');
     const mailToggle =
       r.mode === 'invite'
         ? `<label class="toggle"><span class="cb"><input type="checkbox" id="hsMail" ${hsMail ? 'checked' : ''}>` +
@@ -8145,18 +8146,32 @@ function hsNotesHtml(notes) {
 }
 
 /** What the clean copy leaves out, counted, so you can trust what goes. */
-function hsCleanNote(left) {
-  const l = left || {},
+function hsCleanNote(r) {
+  const l = r.left || {},
     n = (k, one, many) => (l[k] ? l[k] + ' ' + (l[k] === 1 ? one : many) : '');
   const out = [
     n('personal', 'line with personal details', 'lines with personal details'),
     n('contact', 'line with an email or phone number', 'lines with an email or phone number'),
-    n('source', 'line about who sent it', 'lines about who sent it')
+    n('source', 'line about who sent it', 'lines about who sent it'),
+    r.files
+      ? (r.files === 1 ? 'the attached file' : r.files + ' attached files') + ' (opening one shows who owns it)'
+      : ''
   ].filter(Boolean);
   return (
-    'Clean copy: the notes go along, but not who sent it to you, the original guests, emails, phone numbers ' +
+    'Copied as it is: the title, notes and their formatting, where it is' +
+    (r.meet ? ', and the Google Meet with its Join button' : '') +
+    '. Never: who sent it to you or where it came from, the original guests, emails, phone numbers, ' +
     'or personal details like SSN or date of birth.' +
     (out.length ? ' Left out here: ' + out.join(', ') + '.' : '')
+  );
+}
+
+/** Where the meeting is, and whether the Meet's Join button comes along. */
+function hsWhereHtml(r) {
+  return (
+    (r.location
+      ? `<span>Where: ${esc(r.location.length > 70 ? r.location.slice(0, 68) + '…' : r.location)}</span>`
+      : '') + (r.meet ? `<span>Google Meet attached · Join button</span>` : '')
   );
 }
 
@@ -8192,7 +8207,7 @@ function hsEmailPreview(r, to) {
     <div class="hm-subj">Invitation: ${esc(r.title)} @ ${esc(when)} (${esc(r.me || 'you')})</div>
     <div class="hm-body"><b class="hm-title">${esc(r.title)}</b>
       <span class="tnum">${esc(when)}</span>
-      <span>Organizer: ${esc(r.me || 'you')}</span>${body}${hsNotesHtml(r.notes)}
+      ${hsWhereHtml(r)}<span>Organizer: ${esc(r.me || 'you')}</span>${body}${hsNotesHtml(r.notes)}
       <div class="hm-rsvp"><span>Reply</span><i>Yes</i><i>No</i><i>Maybe</i></div>
       <small>Invitation from Google Calendar</small></div></div>` +
     `<div class="hint" style="margin:-6px 0 0">Google writes and sends this email, with your address as the ` +
