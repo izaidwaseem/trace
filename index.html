@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = '96dc0004cd';</script>
+<script>window.TRACE_VER = '8efc847475';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -1514,14 +1514,19 @@ function hideToast() {
 async function withBusy(btn, label, fn) {
   if (!btn || btn.dataset.busy) return;
   const html = btn.innerHTML;
+  // icon buttons and buttons in tight rows (label '') show just the spinner, at the size they already are
+  const small = !label || btn.classList.contains('iconbtn');
+  const width = btn.style.width;
+  if (small && btn.offsetWidth) btn.style.width = btn.offsetWidth + 'px';
   btn.dataset.busy = '1';
   btn.setAttribute('aria-busy', 'true');
-  btn.innerHTML = `<span class="spin-sm" aria-hidden="true"></span>${esc(label)}`;
+  btn.innerHTML = `<span class="spin-sm" aria-hidden="true"></span>${small ? '' : esc(label)}`;
   try {
     return await fn();
   } finally {
     if (btn.isConnected) {
       btn.innerHTML = html;
+      btn.style.width = width;
     }
     delete btn.dataset.busy;
     btn.removeAttribute('aria-busy');
@@ -8895,7 +8900,10 @@ async function holdUndo(hist) {
 
 /** Confirm or release a held time from Today. */
 async function holdAct(kind, id, btn) {
-  await withBusy(btn, kind === 'confirm' ? 'Confirming…' : 'Releasing…', async () => {
+  // the row is tight: spinner only, and the other button waits
+  const other = [...((btn.parentNode && btn.parentNode.querySelectorAll('button')) || [])].filter(b => b !== btn);
+  other.forEach(b => (b.disabled = true));
+  await withBusy(btn, '', async () => {
     try {
       const r = await run(kind === 'confirm' ? 'holdConfirm' : 'holdRelease', id);
       toast(kind === 'confirm' ? 'It’s a normal meeting now. Other held times were released.' : 'Released.', {
@@ -8909,6 +8917,7 @@ async function holdAct(kind, id, btn) {
       loadToday(agWant);
     }
   });
+  other.forEach(b => b.isConnected && (b.disabled = false));
 }
 
 function copyText(text) {
