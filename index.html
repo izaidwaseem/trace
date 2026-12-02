@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = '10de538b36';</script>
+<script>window.TRACE_VER = '191f072c02';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -312,6 +312,31 @@
   .tdgap-b, .lg-lock { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; background: var(--note-soft); color: var(--focus); flex: none; } .tdgap-b .i, .lg-lock .i { width: 12px; height: 12px; }
   .lg-lock { width: 18px; height: 18px; }
   .tdgap > span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  /* by project: the day's meetings per project, and the Mon–Fri grid */
+  .pccard { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px 12px; display: grid; gap: 8px; }
+  .pc-h { display: flex; align-items: center; justify-content: space-between; }
+  .pc-wk { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--muted); font: 600 13px var(--font); cursor: pointer; padding: 4px 2px; min-height: 32px; }
+  .pc-wk svg { width: 14px; height: 14px; transition: transform .15s; }
+  .pc-wk svg.flip { transform: rotate(180deg); }
+  .pc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pcnt { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; min-height: 32px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); font: inherit; cursor: pointer; }
+  .pcnt b { font-size: 15px; font-weight: 650; }
+  .pcnt.on { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
+  .chip.pc-iv { --pc: #6b5bd2; }
+  .chip.pc-other { --pc: var(--faint); }
+  .pc-week { display: grid; grid-template-columns: minmax(52px, auto) repeat(5, minmax(0, 1fr)); gap: 2px 4px; align-items: center; border-top: 1px solid var(--line); padding-top: 8px; }
+  .pc-week > .skel-row, .pc-week > .muted { grid-column: 1 / -1; }
+  .pc-d { display: grid; justify-items: center; gap: 0; border: 0; background: none; color: var(--muted); font: 500 11px var(--font); cursor: pointer; padding: 4px 0; border-radius: 8px; min-height: 36px; }
+  .pc-d b { font-size: 14px; color: var(--fg); font-weight: 600; }
+  .pc-d.today span { color: var(--accent, var(--fg)); font-weight: 700; }
+  .pc-d.cur { background: var(--surface-2); }
+  .pc-k { display: flex; align-items: center; min-height: 28px; }
+  .pc-tot { font-size: 12px; font-weight: 600; color: var(--muted); border-top: 1px solid var(--line); }
+  .pc-n { text-align: center; font-size: 14px; font-weight: 600; padding: 4px 0; border-radius: 6px; }
+  .pc-n.zero { color: var(--faint); font-weight: 400; }
+  .pc-n.cur { background: var(--surface-2); }
+  .pc-tot ~ .pc-n { border-top: 1px solid var(--line); border-radius: 0; }
+  .tdr.pc-fade { opacity: .3; }
   .tdacts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .tdact { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left; padding: 11px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--fg); font: inherit; cursor: pointer; min-width: 0; }
   .tdact > .i { grid-row: span 2; width: 18px; height: 18px; color: var(--focus); }
@@ -3687,6 +3712,160 @@ if (darkMQ) {
   darkMQ.addEventListener ? darkMQ.addEventListener('change', onSys) : darkMQ.addListener(onSys);
 }
 applyTheme(getTheme());
+/* ───────── Today: meetings per project, for the day and (tap Week) Mon–Fri ───────── */
+let tdProj = ''; // the project whose meetings stand out in the timeline ('' = all)
+let tdWeekOpen = store.get('tdWeek') === '1';
+const tdWeekData = {}; // monday → { at, days, rows }
+const TD_WEEK_FRESH_MS = 3 * 60000;
+
+/** A meeting you have (same rule as the server's isMeeting_): not someone else's interview, declined, free, blocked, held or time off. */
+const isMeeting = e => !e.forOther && e.resp !== 'declined' && !e.free && !e.block && !e.hold && !e.ooo;
+/** What a meeting counts under: its project, else 'iv', else 'other'. */
+const meetingKey = e => (prof(e.proj) ? e.proj : e.iv ? 'iv' : 'other');
+/** Projects in your order, then interviews, then the rest. */
+const keyOrder = keys => {
+  const ids = (S.profiles || []).map(p => p.id).concat(['iv', 'other']);
+  return keys.slice().sort((a, b) => ids.indexOf(a) - ids.indexOf(b));
+};
+const keyChip = k =>
+  k === 'iv'
+    ? '<span class="chip sm pc-iv">IV</span>'
+    : k === 'other'
+      ? '<span class="chip sm pc-other">Other</span>'
+      : chip(prof(k), true);
+const keyName = k => (k === 'iv' ? 'Interviews' : k === 'other' ? 'Other meetings' : (prof(k) || {}).name || '');
+
+/** The Monday of the week a workday is in. */
+function weekMonday(d) {
+  const dow = new Date(d + 'T12:00:00Z').getUTCDay();
+  return addDay(d, dow === 0 ? -6 : 1 - dow);
+}
+
+/** Meetings per key that start on the day an agenda covers. */
+function dayCounts(a) {
+  const counts = {};
+  a.events
+    .filter(e => isMeeting(e) && e.start >= a.from && e.start < a.to)
+    .forEach(e => (counts[meetingKey(e)] = (counts[meetingKey(e)] || 0) + 1));
+  return counts;
+}
+
+/** The card: chips with the day's counts, and the week grid when open. a = the day's agenda (the one on screen, or a swipe peek). */
+function tdProjCard(a) {
+  const counts = dayCounts(a);
+  const keys = keyOrder(Object.keys(counts));
+  const chips = keys.length
+    ? keys
+        .map(
+          k =>
+            `<button type="button" class="pcnt ${tdProj === k ? 'on' : ''}" data-pk="${esc(k)}" ` +
+            `aria-pressed="${tdProj === k}" aria-label="${esc(keyName(k))}: ${counts[k]} ` +
+            `meeting${counts[k] === 1 ? '' : 's'}">${keyChip(k)}<b class="tnum">${counts[k]}</b></button>`
+        )
+        .join('')
+    : '<span class="muted small">No meetings this day</span>';
+  return (
+    `<div class="pccard"><div class="pc-h"><span class="eyebrow">By project</span>` +
+    `<button type="button" class="pc-wk" id="tdWk" aria-expanded="${tdWeekOpen}">Week` +
+    `${icon('chevdown', tdWeekOpen ? 'flip' : '')}</button></div>` +
+    `<div class="pc-chips">${chips}</div>${tdWeekOpen ? tdWeekHtml(a, counts) : ''}</div>`
+  );
+}
+
+/** Mon–Fri grid: one row per project, the day you're looking at highlighted; tap a day to go to it.
+ *  The day on screen uses its own (fresher) counts, so the chips and the grid always agree. */
+function tdWeekHtml(a, counts) {
+  const day = wday(a.from + 3600000),
+    mon = weekMonday(day),
+    w = tdWeekData[mon];
+  if ((!w || Date.now() - w.at > TD_WEEK_FRESH_MS) && a === ag) tdWeekLoad(mon, day);
+  if (!w) return `<div class="pc-week">${skelRows(2)}</div>`;
+  if (w.err)
+    return (
+      `<div class="pc-week"><span class="muted small">Couldn't load this week. ` +
+      `<button type="button" class="linkbtn" id="tdWkRetry">Try again</button></span></div>`
+    );
+  const rows = {};
+  Object.keys(w.rows).forEach(k => (rows[k] = w.rows[k].slice()));
+  const di = w.days.indexOf(day);
+  if (di >= 0) {
+    Object.keys(rows).forEach(k => (rows[k][di] = 0));
+    Object.keys(counts).forEach(k => ((rows[k] = rows[k] || [0, 0, 0, 0, 0])[di] = counts[k]));
+  }
+  const keys = keyOrder(Object.keys(rows).filter(k => rows[k].some(n => n)));
+  if (!keys.length) return '<div class="pc-week"><span class="muted small">No meetings this week</span></div>';
+  const today = wday(Date.now());
+  const head =
+    '<span></span>' +
+    w.days
+      .map(
+        d =>
+          `<button type="button" class="pc-d ${d === day ? 'cur' : ''} ${d === today ? 'today' : ''}" ` +
+          `data-wd="${d}" aria-label="Go to ${esc(dayLabel(d))}">` +
+          `<span>${esc(dayLabel(d).slice(0, 3))}</span><b class="tnum">${+d.slice(8)}</b></button>`
+      )
+      .join('');
+  const cell = (n, d) => `<span class="pc-n tnum ${d === day ? 'cur' : ''} ${n ? '' : 'zero'}">${n || '–'}</span>`;
+  const body = keys
+    .map(k => `<span class="pc-k">${keyChip(k)}</span>` + rows[k].map((n, i) => cell(n, w.days[i])).join(''))
+    .join('');
+  const totals = w.days.map((d, i) => keys.reduce((n, k) => n + rows[k][i], 0));
+  return (
+    `<div class="pc-week" role="table" aria-label="Meetings per project this week">${head}${body}` +
+    `<span class="pc-k pc-tot">Total</span>${totals.map((n, i) => cell(n, w.days[i])).join('')}</div>`
+  );
+}
+
+async function tdWeekLoad(mon, day) {
+  if (tdWeekLoad.busy === mon) return;
+  tdWeekLoad.busy = mon;
+  try {
+    const r = await run('weekCounts', day);
+    tdWeekData[mon] = Object.assign({ at: Date.now() }, r);
+    if (view === 'today' && ag && weekMonday(wday(ag.from + 3600000)) === mon) renderToday();
+  } catch (e) {
+    if (!tdWeekData[mon] || tdWeekData[mon].err) {
+      tdWeekData[mon] = { at: Date.now(), err: true };
+      if (view === 'today') renderToday();
+    }
+  } finally {
+    tdWeekLoad.busy = '';
+  }
+}
+
+/** Wires the card; the picked project's meetings stand out in the timeline. */
+function bindTdProj(el) {
+  if ($('tdWk'))
+    $('tdWk').onclick = () => {
+      tdWeekOpen = !tdWeekOpen;
+      store.set('tdWeek', tdWeekOpen ? '1' : '0');
+      renderToday();
+    };
+  if ($('tdWkRetry'))
+    $('tdWkRetry').onclick = () => {
+      Object.keys(tdWeekData).forEach(k => tdWeekData[k].err && delete tdWeekData[k]);
+      renderToday();
+    };
+  el.querySelectorAll('[data-pk]').forEach(
+    b =>
+      (b.onclick = () => {
+        tdProj = tdProj === b.dataset.pk ? '' : b.dataset.pk;
+        renderToday();
+      })
+  );
+  el.querySelectorAll('[data-wd]').forEach(
+    b =>
+      (b.onclick = () => {
+        const off = Math.round((Date.parse(b.dataset.wd) - Date.parse(wday(Date.now()))) / 86400000);
+        loadToday(off);
+      })
+  );
+  if (tdProj && !el.querySelector(`[data-pk="${tdProj}"]`)) tdProj = ''; // that project has nothing on this day
+  if (!tdProj || !ag) return;
+  const key = {};
+  ag.events.forEach(e => (key[e.id] = isMeeting(e) ? meetingKey(e) : ''));
+  el.querySelectorAll('[data-td]').forEach(r => r.classList.toggle('pc-fade', key[r.dataset.td] !== tdProj));
+}
 /* ───────── today screen + clash checker ───────── */
 let ag = null,
   agOffset = 0,
@@ -3987,6 +4166,7 @@ function renderToday() {
   const { html, evs } = todayHtml(ag, agOffset);
   el.innerHTML = html;
   bindTdNav();
+  bindTdProj(el);
   $('tdClash').onclick = openClashSheet;
   const blkDay = () => wday(ag.from + 3600000);
   if ($('tdBlock'))
@@ -4137,7 +4317,8 @@ function todayHtml(ag, agOffset) {
       <div class="tdst"><b>${booked ? esc(fmtHm(booked)) : '0'}</b><span>booked</span></div>
       <div class="tdst"><b>${longestFree}</b><span>${longestAt}</span></div>
       <button class="tdst ${clashN ? 'bad' : ''}" type="button" id="tdClash"><b>${clashN}</b>` +
-    `<span>clash${clashN === 1 ? '' : 'es'}${replyNote}</span></button></div>`;
+    `<span>clash${clashN === 1 ? '' : 'es'}${replyNote}</span></button></div>` +
+    tdProjCard(ag);
   if (agOffset >= 0) {
     const bm = Math.round(
       blocked.filter(e => e.end > now).reduce((n, e) => n + (e.end - Math.max(e.start, now)) / 60000, 0)
