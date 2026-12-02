@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = '321cd25e39';</script>
+<script>window.TRACE_VER = '4c6833e1d3';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -193,8 +193,6 @@
   .act .txt { flex: 1; min-width: 0; }
   .act .when { color: var(--muted); font-size: 13px; }
   /* today + clashes */
-  .todaycard { margin-bottom: 12px; }
-  .todaycard:empty { display: none; }
   .tpill { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; padding: 5px 10px; border-radius: 999px; background: var(--surface-2); color: var(--fg);
     border: 0; font-family: inherit; cursor: pointer; }
   .tpill svg { width: 14px; height: 14px; }
@@ -276,10 +274,6 @@
   /* blocked time */
   .tdblk { background-color: var(--note-soft); background-image: repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, var(--focus) 10%, transparent) 7px 8px); }
   .tdblk .tdr-n .i { width: 15px; height: 15px; color: var(--focus); flex: none; }
-  .tdblock { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
-  .tdblock > .i:first-child { width: 18px; height: 18px; color: var(--focus); flex: none; }
-  .tdblock .grow { flex: 1; min-width: 0; display: grid; gap: 1px; } .tdblock b { font-size: 14.5px; font-weight: 600; } .tdblock small { font-size: 12.5px; color: var(--muted); }
-  .tdblock .chev { width: 16px; height: 16px; color: var(--faint); flex: none; }
   button.tdgap { width: 100%; border: 0; background: none; font: inherit; cursor: pointer; }
   .tdgap > span { white-space: nowrap; }
   button.tdgap::before { flex: 0 0 6px; } button.tdgap::after { order: 1; } button.tdgap .tdgap-b { order: 2; margin-left: 0; }
@@ -314,7 +308,6 @@
   .blksug { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--note-soft); font-size: 13.5px; line-height: 1.35; }
   .blksug > .i { width: 17px; height: 17px; color: var(--focus); flex: none; } .blksug .grow { flex: 1; min-width: 0; } .blksug .btn { flex: none; }
   .blksug.light { background: var(--surface-2); color: var(--muted); } .blksug.light > .i { color: var(--muted); }
-  .tdblock.sug { border-color: color-mix(in srgb, var(--focus) 45%, var(--line)); background: var(--note-soft); }
   .blkq { display: flex; flex-wrap: wrap; gap: 8px; } .blkq .pick { padding: 7px 12px; font-size: 13.5px; } .blkq .pick small { color: var(--muted); font-weight: 400; margin-left: 2px; }
   .blkgrid { display: grid; grid-template-columns: 62px 1fr 1fr; gap: 4px; touch-action: none; user-select: none; -webkit-user-select: none; }
   .blkh { display: grid; align-content: center; line-height: 1.15; } .blkh b { font-size: 13px; font-weight: 600; } .blkh small { font-size: 11px; color: var(--muted); }
@@ -563,11 +556,7 @@
   .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
   .choice { display: grid; gap: 2px; text-align: left; padding: 9px 11px; border-radius: 10px; border: 1.5px solid var(--line-strong);
     background: var(--surface); font-size: 14px; font-variant-numeric: tabular-nums; min-width: 0; }
-  .choice small { font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
   .choice[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
-  .dcline { padding: 10px 14px; font-size: 13px; color: var(--muted); display: flex; gap: 8px; align-items: flex-start; }
-  .dcline .i { width: 16px; height: 16px; margin-top: 1px; }
-  .dcline b { color: var(--fg); font-weight: 600; }
 
   /* custom checkbox */
   .cb { position: relative; width: 26px; height: 26px; flex: none; margin-top: 1px; }
@@ -772,7 +761,7 @@
     .actionbar { left: 232px; }
     .toast { bottom: 24px; }
     #v-today { max-width: none; grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); column-gap: 28px; align-items: start; }
-    #v-today > #shareBox, #v-today > #todayCard, #v-today > #nextIvBox, #v-today > #offline { grid-column: 1 / -1; }
+    #v-today > #shareBox { grid-column: 1 / -1; }
     #v-today > #tdPager { grid-column: 1; }
     #tdSide { display: grid; gap: 16px; grid-column: 2; position: sticky; top: 92px; }
     #v-iv { max-width: 1100px; margin: 0 auto; width: 100%; }
@@ -799,7 +788,7 @@
   .side-keys kbd { font: 600 11.5px var(--mono); padding: 1px 6px; border-radius: 5px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--fg); }
   @media (hover: hover) and (pointer: fine) {
     .tdr:hover, .ivr:hover, button.tdgap:hover, .tdearl:hover { background-color: var(--surface-2); }
-    .tdact:hover, .tdblock:hover, .day7:hover, .oood:not(:disabled):hover, .blkc:not(:disabled):not(.on):hover, .pick:hover { border-color: var(--line-strong); filter: brightness(1.03); }
+    .tdact:hover, .day7:hover, .oood:not(:disabled):hover, .blkc:not(:disabled):not(.on):hover, .pick:hover { border-color: var(--line-strong); filter: brightness(1.03); }
     .tb:hover { color: var(--fg); }
   }
   @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
@@ -868,8 +857,6 @@
   <!-- TODAY (tab) -->
   <section class="view" id="v-today">
     <div id="shareBox"></div>
-    <div class="todaycard" id="todayCard"></div>
-    <div id="nextIvBox"></div>
     <div class="dpager" id="tdPager"><div class="dtrack"><div class="dbody" id="todayBody"></div></div></div>
     <aside id="tdSide" aria-label="Coming up"></aside>
   </section>
@@ -1022,13 +1009,8 @@
 <div class="pop" id="pop" role="tooltip" hidden></div>
 
 <script>
-/*
- * Errors in Relay's own code are sent quietly to the server's error log (no screenshots needed).
- * Errors from other scripts (Safari extensions, translators, content blockers) arrive as a bare
- * "Script error." with no file or line; they aren't Relay's and are ignored.
- * On screen: if Relay never got going, a calm "couldn't start" card with Reload; otherwise one gentle
- * toast per session, and only for errors in Relay's own code.
- */
+/* Relay's own errors go to the server log (other scripts' bare "Script error." is ignored). On screen: a
+   "couldn't start" card if Relay never started, otherwise one toast per session. */
 let errSent = 0, errToasted = false;
 const errSafe = f => { try { return f(); } catch (x) { return undefined; } };   // app state may not exist yet
 function reportError(msg, where, stack, quiet) {
@@ -1096,9 +1078,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = (n, cls) => `<svg class="i ${cls || ''}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
-/* Server call with offline check, time limit and late-reply guard. */
-/* Two ways to reach the server: inside Google's page (google.script.run), or from the
-   GitHub Pages copy, which POSTs to the script's /exec URL without any Google cookies. */
+/* The server is reached from Google's own page (google.script.run) or from the GitHub Pages copy (POST to /exec). */
 const API_URL = window.TRACE_API || '';
 const OAUTH_BACK = (() => {
   try {
@@ -1115,21 +1095,19 @@ function traceKey() {
   if (m) { try { localStorage.setItem('trace_k', m[1]); } catch (e) {} return m[1]; }
   try { return localStorage.getItem('trace_k') || ''; } catch (e) { return ''; }
 }
+/** → ok({ result, wrote }) or fail(error). `wrote`: the call changed something, so cached days are stale. */
 function callServer(fn, args, ok, fail) {
   if (window.google && google.script && google.script.run) {
-    google.script.run.withSuccessHandler(ok).withFailureHandler(fail)[fn](traceKey(), ...args);
+    google.script.run.withSuccessHandler(ok).withFailureHandler(fail).api(traceKey(), fn, args);
     return;
   }
   fetch(API_URL, { method: 'POST', credentials: 'omit', redirect: 'follow',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify({ k: traceKey(), fn: fn, args: args }) })
     .then(r => { if (!r.ok) throw new Error('Google returned an error (' + r.status + '). Try again.'); return r.json(); })
-    .then(j => j.ok ? ok(j.result) : fail(new Error(j.error)))
+    .then(j => j.ok ? ok({ result: j.result, wrote: j.wrote !== false }) : fail(new Error(j.error)))
     .catch(fail);
 }
-/* Calls that only read. After any other call the prefetched days are dropped and fetched again. */
-const READ_CALLS = new Set(['getState', 'listCalendars', 'listModels', 'countForProfile', 'getModelStatus', 'agenda', 'busyFor', 'sharing', 'checkInterviews', 'queueResult',
-  'ivCalendars', 'ivList', 'ivSlots', 'accounts', 'ivBoard', 'boot', 'prefetch', 'ivPast', 'analyze', 'voice', 'acctStart']);
 /* Day caches: { key: { v, at, d } }. Shown for 30 min (refreshed quietly after 3), only on the day they were made
    (Today's keys are offsets from today), and kept across app restarts. Any change made in Relay drops them. */
 const PRE_SHOW_MS = 30 * 60000, PRE_FRESH_MS = 3 * 60000, PRE_KEY = 'relay_pre_v2';
@@ -1181,7 +1159,7 @@ function run(fn, ...args) {
     let done = false;
     const t = setTimeout(() => { if (!done) { done = true; rej(mkErr('timeout', 'This is taking much longer than usual. Check your connection and try again.')); } }, limit);
     callServer(fn, args,
-      v => { if (done) return; done = true; clearTimeout(t); if (!READ_CALLS.has(fn)) dropPrefetch(); res(v); },
+      v => { if (done) return; done = true; clearTimeout(t); if (v.wrote) dropPrefetch(); res(v.result); },
       e => { if (done) return; done = true; clearTimeout(t); rej(e); });
   });
 }
@@ -1453,7 +1431,6 @@ function renderHome() {
   $('setupBox').innerHTML = !S.settings.hasKey ? `<div class="notice warn">${icon('info')}<span class="grow">Add your Gemini API key in Settings to start reading photos.</span></div>` : '';
 
   renderHist();
-  renderTodayCard();
   if (S.settings.hasKey !== undefined && (!ag || agOffset !== 0 || Date.now() - agAt > 60000)) loadToday(0);
   if (S.settings.hasKey !== undefined) { renderIvCardSub(); loadIv(); }
 }
@@ -1769,10 +1746,7 @@ function renderReview() {
   updateApply();
 }
 
-/**
- * Rows that need you: the photo was hard to read for them. Everything else Relay is sure about.
- * (Behind this are two AI readings of the photo; you only ever see the one plain question.)
- */
+/** Rows where the photo was hard to read (the two readings disagreed or were unsure): shown with one plain question. */
 function needsLook(it) {
   if (it.edited || it.ignore || !['new', 'moved', 'changed'].includes(it.kind)) return false;
   return !!(it.alt || it.maybe || it.check === 'single' || it.check === 'cancel' || it.confidence === 'low');
@@ -1910,14 +1884,6 @@ function wireEditor() {
   };
 }
 
-const modelShort = m => String(m || '').replace(/^gemini-/, '');
-function dcLine(d) {
-  const bits = [];
-  if (d.agree) bits.push(`<b>${d.agree}</b> agree`);
-  if (d.differ) bits.push(`<b>${d.differ}</b> differ`);
-  if (d.onlyMain + d.onlySecond) bits.push(`<b>${d.onlyMain + d.onlySecond}</b> seen by one model`);
-  return `<div class="dcline">${icon('double')}<span>Double-checked by ${esc(modelShort(d.models[0]))} and ${esc(modelShort(d.models[1]))}${bits.length ? ' · ' + bits.join(' · ') : ''}</span></div>`;
-}
 function pendingActions() {
   const out = [];
   review.items.forEach(it => {
@@ -2417,16 +2383,12 @@ function renderTodayLoading(offset) {
   bindTdNav();
 }
 /* ───────── Today: next up, four numbers, the day as a calm timeline ───────── */
-let tdEarlier = false, tdSwipe = false;
-function renderTodayCard() { const el = $('todayCard'); if (el) el.innerHTML = ''; }   // next-up now lives inside Today
+let tdEarlier = false;
 function renderTodayTab() {
   renderShareBox();
-  renderTodayCard();
-  renderNextIv();
   renderToday();
   if (!ivl) loadIv();
 }
-function renderNextIv() { const el = $('nextIvBox'); if (el) el.innerHTML = ''; }   // interviews are in the timeline now
 /* Wide windows (the Mac app): interviews coming up beside Today, and keyboard shortcuts. */
 const WIDE = window.matchMedia('(min-width: 1000px)');
 let sideLoading = false;
@@ -2645,12 +2607,7 @@ function todayHtml(ag, agOffset) {
   html += legendHtml(key);
   return { html, evs };
 }
-/**
- * Swipe between days like Photos, on Today and on the Interviews Board: the day follows your
- * finger with the next (or previous) day beside it, and a flick or a drag past a quarter of the
- * width moves over. A mostly vertical drag scrolls as usual. o: { peek(dir) → html,
- * can(dir) → bool (false: the edge, it stretches and springs back), go(dir) }.
- */
+/** Photos-style day swipe (Today, Board). o: { peek(dir) → html, can(dir) → bool (false: stretch at the edge), go(dir) } */
 function daySwipe(pager, o) {
   if (!pager || pager._swipe) return;
   pager._swipe = true;
@@ -2728,11 +2685,7 @@ function bindDaySwipe() {
     go: d => loadToday(agWant + d)
   });
 }
-/**
- * Redraws a sheet that's open without losing your place: keeps the scroll position and the
- * field you're typing in. Skips the redraw when nothing changed (iPhone stops a scroll that's
- * in progress when its content is replaced).
- */
+/** Redraws an open sheet keeping scroll position and the focused field; skips it when nothing changed (iPhone stops a scroll on redraw). */
 function sheetPaint(el, html) {
   if (el._html === html) return;
   const top = el.scrollTop, a = document.activeElement, id = a && el.contains(a) && a.id, sel = id && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
@@ -2979,11 +2932,7 @@ async function openOoo(pre) {
   oooAffected(!oo.list);
 }
 function closeOoo() { $('oooSheet').hidden = true; if (oo) clearTimeout(oo.t); oo = null; sheetLock(); }
-/**
- * Meetings already on the chosen days, so you can hand interviews over before you go.
- * Shown at once from what Relay already has; otherwise one request (after a short pause, since
- * picking a range is two taps). needList: also fetch your time off.
- */
+/** Meetings already on the chosen days: from the day caches at once, else one request (debounced: a range is two taps). */
 function oooAffected(needList) {
   const o = oo;
   if (!o) return;
@@ -3756,7 +3705,7 @@ async function loadIv(force) {
   if (!force && (ivlLoading || (ivl && Date.now() - ivlAt < 60000))) return;
   const g = ++ivGen;
   ivlLoading = true;
-  try { const r = await run('ivList'); if (g !== ivGen) return; ivl = keepPast(r); ivlAt = Date.now(); renderIvCardSub(); if (view === 'iv') renderIv(); if (view === 'today') renderNextIv(); }
+  try { const r = await run('ivList'); if (g !== ivGen) return; ivl = keepPast(r); ivlAt = Date.now(); renderIvCardSub(); if (view === 'iv') renderIv(); }
   catch (e) {
     if (g !== ivGen) return;
     if (view === 'iv' && !ivl) {
@@ -4049,7 +3998,6 @@ function bindBoardDrag(ivs) {
 }
 
 /* ───────── schedule / edit / move / cancel ───────── */
-const ROUNDS = ['Intro', 'Phone', 'Screen', '1st round', '2nd round', '3rd round', 'Technical', 'Final'];
 /** x: an interview from the list (edit/move), or null (new). slot: { start, tz, mins } from Find a time. */
 async function cancelIv(x, btn) {
   if (!x) return;
