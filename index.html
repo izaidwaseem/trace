@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = '4c6833e1d3';</script>
+<script>window.TRACE_VER = '028d3adcf6';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -1277,7 +1277,35 @@ function countsHtml(a, u, r) {
   if (r) b.push(`<span class="c-remove">${r} removed</span>`);
   return b.length ? `<span class="counts">${b.join('')}</span>` : '<span class="muted">No changes</span>';
 }
+/** Redraws an open sheet keeping scroll position and the focused field; skips it when nothing changed (iPhone stops a scroll on redraw). */
+function sheetPaint(el, html) {
+  if (el._html === html) return;
+  const top = el.scrollTop, a = document.activeElement, id = a && el.contains(a) && a.id, sel = id && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
+  el.innerHTML = html; el._html = html;
+  el.scrollTop = top;
+  if (id && $(id)) { const f = $(id); f.focus({ preventScroll: true }); if (sel) try { f.setSelectionRange(sel[0], sel[1]); } catch (e) {} }
+}
+function sheetLock() { document.documentElement.classList.toggle('sheet-open', [...document.querySelectorAll('.sheet-wrap')].some(w => !w.hidden)); }
 
+/* Sheets (panels that slide up), opened and closed one way: the page behind is locked, focus moves into the
+   sheet and back to where it was, and Escape or a tap outside calls the sheet's own close.
+   opts.backdrop: false keeps a tap outside from closing it (a recording or a typed note would be lost). */
+const openSheets = [];   // last is on top
+function openSheet(id, close, opts) {
+  const w = $(id), body = w.querySelector('.sheet');
+  if (!openSheets.some(x => x.id === id)) openSheets.push({ id, close: close || (() => closeSheet(id)), backdrop: !(opts && opts.backdrop === false), from: document.activeElement });
+  w.hidden = false;
+  if (body) { body.scrollTop = 0; body._html = ''; if (!body.hasAttribute('tabindex')) body.setAttribute('tabindex', '-1'); setTimeout(() => { if (!w.hidden && !body.contains(document.activeElement)) try { body.focus({ preventScroll: true }); } catch (e) {} }, 0); }
+  sheetLock();
+}
+function closeSheet(id) {
+  const w = $(id), i = openSheets.findIndex(x => x.id === id), s = i >= 0 ? openSheets.splice(i, 1)[0] : null;
+  w.hidden = true;
+  sheetLock();
+  if (s && s.from && document.contains(s.from) && s.from.focus) try { s.from.focus({ preventScroll: true }); } catch (e) {}
+}
+document.addEventListener('keydown', e => { const top = openSheets[openSheets.length - 1]; if (e.key === 'Escape' && top && $('dialog').hidden) { e.preventDefault(); top.close(); } });
+document.addEventListener('click', e => { const top = openSheets[openSheets.length - 1]; if (top && top.backdrop && e.target === $(top.id)) top.close(); });
 /* ───────── time helpers (wall-clock ↔ instant in any IANA zone) ───────── */
 function tzParts(ms, tz) {
   const o = {};
@@ -2414,7 +2442,7 @@ WIDE.addEventListener('change', () => { if (view === 'today') renderToday(); });
 document.addEventListener('keydown', e => {
   if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
   const t = e.target;
-  if (t && (t.closest('input, textarea, select, [contenteditable]') || t.isContentEditable)) return;
+  if (t && t.closest && (t.closest('input, textarea, select, [contenteditable]') || t.isContentEditable)) return;
   if ([...document.querySelectorAll('.sheet-wrap')].some(w => !w.hidden) || ($('dialog') && !$('dialog').hidden)) return;
   if (view !== 'today') return;
   const k = e.key;
@@ -2685,15 +2713,6 @@ function bindDaySwipe() {
     go: d => loadToday(agWant + d)
   });
 }
-/** Redraws an open sheet keeping scroll position and the focused field; skips it when nothing changed (iPhone stops a scroll on redraw). */
-function sheetPaint(el, html) {
-  if (el._html === html) return;
-  const top = el.scrollTop, a = document.activeElement, id = a && el.contains(a) && a.id, sel = id && a.selectionStart != null ? [a.selectionStart, a.selectionEnd] : null;
-  el.innerHTML = html; el._html = html;
-  el.scrollTop = top;
-  if (id && $(id)) { const f = $(id); f.focus({ preventScroll: true }); if (sel) try { f.setSelectionRange(sel[0], sel[1]); } catch (e) {} }
-}
-function sheetLock() { document.documentElement.classList.toggle('sheet-open', [...document.querySelectorAll('.sheet-wrap')].some(w => !w.hidden)); }
 /* ───────── blocked time: show as "Busy" in your working evening so no one books you ───────── */
 const BLK_STEP = 30 * 60000;   // half-hour slots (same as the server)
 /** Your usual week: Mondays and Wednesdays are packed (Relay suggests blocking), Tuesdays and Thursdays are lighter. */
@@ -2731,7 +2750,7 @@ async function openBlock(day, pre) {
   if (!tz) return;
   day = day || blkToday(tz);
   blk = { day, tz, w: blkWindow(day, tz), cells: null, sel: new Set(), orig: new Set(), pre: pre || null };
-  $('blkSheet').hidden = false; $('blkBody').scrollTop = 0; $('blkBody')._html = ''; sheetLock();
+  openSheet('blkSheet', closeBlock);
   renderBlock();
   try {
     const evs = await blkEvents(day, tz);
@@ -2752,7 +2771,7 @@ async function openBlock(day, pre) {
     renderBlock();
   } catch (e) { if (blk && blk.day === day) { blk.err = true; renderBlock(); showError(e, { retry: () => openBlock(day, pre) }); } }
 }
-function closeBlock() { $('blkSheet').hidden = true; blk = null; sheetLock(); }
+function closeBlock() { closeSheet('blkSheet'); blk = null; }
 function renderBlock() {
   const el = $('blkBody'), b = blk;
   if (!b) return;
@@ -2804,7 +2823,6 @@ function blkSame(b) {
 function bindBlock() {
   const b = blk;
   $('blkX').onclick = closeBlock;
-  $('blkSheet').onclick = e => { if (e.target === $('blkSheet')) closeBlock(); };
   $('blkBody').querySelectorAll('[data-blkday]').forEach(x => x.onclick = () => { if (x.dataset.blkday !== b.day) openBlock(x.dataset.blkday); });
   const sel = $('blkBody').querySelector('.day7[aria-pressed="true"]');
   if (sel) { const s = sel.parentElement; s.scrollLeft = Math.max(0, sel.offsetLeft - (s.clientWidth - sel.offsetWidth) / 2); }
@@ -2927,11 +2945,11 @@ async function openOoo(pre) {
   const tz = (S && S.settings && S.settings.homeTz) || (ag && ag.homeTz);
   if (!tz) return;
   oo = { tz, from: pre && pre.from || '', to: pre && pre.to || '', title: pre && pre.title || '', list: oooMemo.list && Date.now() - oooMemo.listAt < OOO_MEMO_MS ? oooMemo.list : null, aff: null, affFor: '' };
-  $('oooSheet').hidden = false; $('oooBody').scrollTop = 0; $('oooBody')._html = ''; sheetLock();
+  openSheet('oooSheet', closeOoo);
   loadHolidays().then(() => { if (oo) renderOoo(); });
   oooAffected(!oo.list);
 }
-function closeOoo() { $('oooSheet').hidden = true; if (oo) clearTimeout(oo.t); oo = null; sheetLock(); }
+function closeOoo() { closeSheet('oooSheet'); if (oo) clearTimeout(oo.t); oo = null; }
 /** Meetings already on the chosen days: from the day caches at once, else one request (debounced: a range is two taps). */
 function oooAffected(needList) {
   const o = oo;
@@ -3014,7 +3032,6 @@ function renderOoo() {
 function bindOoo() {
   const o = oo, B = $('oooBody');
   $('oooX').onclick = closeOoo;
-  $('oooSheet').onclick = e => { if (e.target === $('oooSheet')) closeOoo(); };
   B.querySelectorAll('[data-oood]').forEach(b => b.onclick = () => {
     const d = b.dataset.oood;
     if (!o.from || (o.to && o.to !== o.from) || d < o.from) { o.from = d; o.to = d; }   // start again
@@ -3066,8 +3083,8 @@ async function removeOoo(id, btn) {
 }
 function openClashSheet() {
   $('clsBody').innerHTML = `<div class="ivs-h"><h2 id="clsTitle">Clashes</h2><button class="iconbtn" type="button" id="clsX" aria-label="Close">${icon('x')}</button></div>` + clashesHtml();
-  $('clashSheet').hidden = false;
-  $('clsX').onclick = () => { $('clashSheet').hidden = true; };
+  openSheet('clashSheet');
+  $('clsX').onclick = () => closeSheet('clashSheet');
   const b = $('clsBody');
   b.querySelectorAll('[data-hide]').forEach(x => x.onclick = async () => {
     await withBusy(x, 'Hiding…', async () => {
@@ -3558,7 +3575,7 @@ function alertAction(go) {
 }
 async function openAlerts(hi) {
   alertHi = hi || '';
-  $('alertSheet').hidden = false; $('alertBody').scrollTop = 0; $('alertBody')._html = ''; sheetLock();
+  openSheet('alertSheet', closeAlerts);
   renderAlerts();
   try { alertsData = await run('alerts'); } catch (e) { if (!alertsData) alertsData = { items: [], seen: 0, err: true }; }
   if ($('alertSheet').hidden) return;
@@ -3569,7 +3586,7 @@ async function openAlerts(hi) {
   try { if (navigator.clearAppBadge) navigator.clearAppBadge(); } catch (e) {}
 }
 function closeAlerts() {
-  $('alertSheet').hidden = true; sheetLock();
+  closeSheet('alertSheet');
   if (alertsData && alertsData.items[0]) alertsData.seen = Math.max(alertsData.seen, alertsData.items[0].ts);   // no longer "new" next time
   alertHi = '';
 }
@@ -3594,7 +3611,6 @@ function renderAlerts() {
   html += `<button class="linkbtn" type="button" id="alSet" style="justify-self:center;font-size:13px">Notification settings</button>`;
   sheetPaint(el, html);
   $('alX').onclick = closeAlerts;
-  $('alertSheet').onclick = e => { if (e.target === $('alertSheet')) closeAlerts(); };
   $('alSet').onclick = () => { closeAlerts(); setSec = 'notify'; go('settings'); renderSettings(); };
   el.querySelectorAll('[data-algo]').forEach(b => b.onclick = () => { closeAlerts(); alertGo(b.dataset.algo); });
   if (alertHi && d) { const h = document.getElementById('alr-' + alertHi); if (h) { h.scrollIntoView({ block: 'center' }); alertHi = ''; } }
@@ -3838,7 +3854,7 @@ function renderIv() {
 function tzOffsetDiffers(a, b, ms) { return fmtT(ms, a) !== fmtT(ms, b); }
 /* details sheet */
 function ivFind(id) { return ivl && (ivl.upcoming.find(x => x.id === id || x.ids.includes(id)) || ivl.done.find(x => x.id === id || x.ids.includes(id))); }
-function closeIvSheet() { $('ivSheet').hidden = true; }
+function closeIvSheet() { closeSheet('ivSheet'); }
 function openIvDetail(id) {
   const x = ivFind(id);
   if (!x) return;
@@ -3868,7 +3884,7 @@ function openIvDetail(id) {
         ${x.editKind ? `<button class="btn" type="button" id="ivsEdit">${icon(x.editKind === 'trace' ? 'pencil' : 'clock')}${x.editKind === 'trace' ? 'Edit' : 'Move'}</button>
           <button class="btn danger" type="button" id="ivsCancel">${icon('x')}Cancel</button>` : ''}</div>
       ${x.editKind ? (x.editKind === 'own' ? '<div class="hint">You made this one, so Relay only changes its time.</div>' : '') : `<div class="ivs-lock">${icon('shield')}<span>${esc(x.why || 'Relay can’t change this one.')} You can still hand it over: Relay sends a clean copy.</span></div>`}` : ''}`;
-  $('ivSheet').hidden = false;
+  openSheet('ivSheet', closeIvSheet);
   $('ivsClose').onclick = closeIvSheet;
   if ($('ivsHand')) $('ivsHand').onclick = () => { closeIvSheet(); openHand(x); };
   if ($('ivsEdit')) $('ivsEdit').onclick = () => { closeIvSheet(); openIvForm(x); };
@@ -4044,12 +4060,11 @@ function openIvForm(x, slot) {
     mins: slot ? slot.mins : x ? Math.round((x.end - x.start) / 60000) : q.mins, tz: slot ? slot.tz : (x && x.tz) || q.tz,
     cur: x ? { start: x.start, end: x.end } : null, pick: slot ? { start: slot.start, end: slot.start + slot.mins * 60000 } : x ? { start: x.start, end: x.end, current: true } : null,
     slots: null, day: null, theirBig: true, prefsOpen: false, custom: false, rev: null };
-  $('sfSheet').hidden = false;
+  openSheet('sfSheet', sfClose);
   sfRender();
   if (sf.step === 1) sfLoadSlots();   // free times load while you fill in step 1
 }
-function sfClose() { $('sfSheet').hidden = true; sf = null; }
-$('sfSheet').addEventListener('click', e => { if (e.target === $('sfSheet')) sfClose(); });
+function sfClose() { closeSheet('sfSheet'); sf = null; }
 function sfHead(n, title) {
   return `<div class="sf-h"><button class="iconbtn" type="button" id="sfX" aria-label="Close">${icon('x')}</button><h2 id="sfTitle">${esc(title)}</h2>
     <div class="sf-steps" aria-label="Step ${n} of 3">${[1, 2, 3].map(i => `<i class="${i <= n ? 'on' : ''}"></i>`).join('')}</div></div>`;
@@ -4242,8 +4257,8 @@ function openPlus() {
     <button type="button" id="plPhoto">${icon('camera')}<b>Photo of a project calendar</b><small>Only new or changed meetings are added</small></button>
     <button type="button" id="plVoice">${icon('mic')}<b>Voice note</b><small>“Move my Scorpion 1-1 to Friday 2 PM”</small></button>
     <button type="button" id="plType">${icon('type')}<b>Type a change</b><small>Same as voice, by keyboard</small></button>`;
-  $('plusSheet').hidden = false;
-  const close = () => { $('plusSheet').hidden = true; };
+  openSheet('plusSheet');
+  const close = () => closeSheet('plusSheet');
   $('plIv').onclick = () => { close(); openIvForm(null); };
   $('plPhoto').onclick = () => {
     $('plBody').innerHTML = (S.profiles || []).map(p => `<button type="button" data-plp="${esc(p.id)}">${chip(p)}<b>${esc(p.project)}</b><small>${esc(tzName(p.tz))}</small></button>`).join('') ||
@@ -4254,15 +4269,11 @@ function openPlus() {
   $('plType').onclick = () => { close(); openTyper(); };
 }
 $('plusBtn').onclick = openPlus;
-$('plClose').onclick = () => { $('plusSheet').hidden = true; };
-$('plusSheet').addEventListener('click', e => { if (e.target === $('plusSheet')) $('plusSheet').hidden = true; });
+$('plClose').onclick = () => closeSheet('plusSheet');
 
 /* ───────── hand over an interview ───────── */
 let hsIv = null;
-function closeHand() { $('handSheet').hidden = true; hsIv = null; }
-$('handSheet').addEventListener('click', e => { if (e.target === $('handSheet')) closeHand(); });
-$('ivSheet').addEventListener('click', e => { if (e.target === $('ivSheet')) closeIvSheet(); });
-$('clashSheet').addEventListener('click', e => { if (e.target === $('clashSheet')) $('clashSheet').hidden = true; });
+function closeHand() { closeSheet('handSheet'); hsIv = null; }
 async function openHand(x, preTo) {
   if (!x) return;
   hsIv = x;
@@ -4270,7 +4281,7 @@ async function openHand(x, preTo) {
   const head = `<h2 id="hsTitle">Hand over</h2>
     <div class="small"><b>${esc([x.who, x.company].filter(Boolean).join(' · ') || x.title)}</b><br><span class="muted">${esc(fmtDay(x.start, tz))}, ${esc(fmtT(x.start, tz))} your time · ${esc(fmtDur(Math.round((x.end - x.start) / 60000)))}</span></div>`;
   $('hsBody').innerHTML = head + skelRows(3);
-  $('handSheet').hidden = false;
+  openSheet('handSheet', closeHand);
   let team = bootPeople ? bootPeople.map(p => ({ email: p.email, person: p.name, level: p.level, main: false })) : null;
   try { if (!team) { if (!ivCals) ivCals = await run('ivCalendars'); team = ivCals.cals; } }
   catch (e) { $('hsBody').innerHTML = head + `<div class="empty">Couldn't load the team's calendars. ${esc(errMsg(e))}</div><button class="btn block" type="button" id="hsClose">Close</button>`; $('hsClose').onclick = closeHand; return; }
@@ -4416,15 +4427,15 @@ $('vcType').onclick = () => openTyper();
 
 function openTyper(prefill) {
   if (!S.settings.hasKey) { showError(mkErr('key', 'Add your Gemini API key in Settings first.')); return; }
-  $('typer').hidden = false;
+  openSheet('typer', () => closeSheet('typer'), { backdrop: false });
   if (prefill != null) $('tyText').value = prefill;
   setTimeout(() => $('tyText').focus(), 50);
 }
-$('tyCancel').onclick = () => { $('typer').hidden = true; };
+$('tyCancel').onclick = () => closeSheet('typer');
 $('tyGo').onclick = () => {
   const t = $('tyText').value.trim();
   if (!t) { $('tyText').focus(); return; }
-  $('typer').hidden = true;
+  closeSheet('typer');
   readVoice({ text: t });
 };
 
@@ -4456,7 +4467,7 @@ async function startRecording() {
   mr.ondataavailable = e => { if (e.data && e.data.size) rec.chunks.push(e.data); };
   mr.onstop = onRecordingStop;
   mr.start(250);
-  $('recorder').hidden = false;
+  openSheet('recorder', () => stopRecording(true), { backdrop: false });
   $('recTitle').textContent = 'Listening';
   $('recTime').textContent = '0:00';
   rec.timer = setInterval(() => {
@@ -4485,7 +4496,7 @@ function stopRecording(cancel) {
   try { rec.ctx && rec.ctx.close(); } catch (e) {}
   if (rec.mr.state !== 'inactive') rec.mr.stop(); else onRecordingStop();
   rec.stream.getTracks().forEach(t => t.stop());
-  $('recorder').hidden = true;
+  closeSheet('recorder');
 }
 $('recStop').onclick = () => stopRecording(false);
 $('recDone').onclick = () => stopRecording(false);
