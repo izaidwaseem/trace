@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = '6251841fef';</script>
+<script>window.TRACE_VER = 'fea5556aa6';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -316,13 +316,18 @@
   .lg-lock { width: 18px; height: 18px; }
   .tdgap > span:first-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   /* by project: the day's meetings per project, and the Mon–Fri grid */
-  .pccard { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px 12px; display: grid; gap: 8px; }
-  .pc-h { display: flex; align-items: center; justify-content: space-between; }
+  /* the day in one card: four numbers, then meetings per project */
+  .tdsum { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .tdsum .tdstats { gap: 0; }
+  .tdsum .tdst { background: none; border: 0; border-radius: 0; padding: 12px 12px 11px; }
+  .tdsum .tdst + .tdst { border-left: 1px solid var(--line); }
+  .pccard { border-top: 1px solid var(--line); padding: 10px 12px; display: grid; gap: 8px; }
   .pc-wk { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--muted); font: 600 13px var(--font); cursor: pointer; padding: 4px 2px; min-height: 32px; }
   .pc-wk svg { width: 14px; height: 14px; transition: transform .15s; }
   .pc-wk svg.flip { transform: rotate(180deg); }
-  .pc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .pcnt { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; min-height: 32px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); font: inherit; cursor: pointer; }
+  .pc-chips { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; }
+  .pc-list { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+  .pcnt { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px 3px 3px; min-height: 32px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); font: inherit; cursor: pointer; }
   .pcnt b { font-size: 15px; font-weight: 650; }
   .pcnt.on { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
   .pc-w { font-size: 13px; font-weight: 500; color: var(--muted); }
@@ -342,7 +347,7 @@
   .pc-tot ~ .pc-n { border-top: 1px solid var(--line); border-radius: 0; }
   .tdr.pc-fade { opacity: .3; }
   .tdacts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .tdact { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left; padding: 11px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--fg); font: inherit; cursor: pointer; min-width: 0; }
+  .tdact { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center; text-align: left; padding: 8px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--fg); font: inherit; cursor: pointer; min-width: 0; }
   .tdact > .i { grid-row: span 2; width: 18px; height: 18px; color: var(--focus); }
   .tdact b { font-size: 14.5px; font-weight: 600; } .tdact small { font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
   .tdact.sug { border-color: color-mix(in srgb, var(--focus) 45%, var(--line)); background: var(--note-soft); } .tdact.sug small { color: var(--focus); }
@@ -3775,10 +3780,10 @@ function tdProjCard(a) {
         .join('')
     : '<span class="muted small">No meetings this day</span>';
   return (
-    `<div class="pccard"><div class="pc-h"><span class="eyebrow">By project</span>` +
+    `<div class="pccard" role="group" aria-label="Meetings by project"><div class="pc-chips"><div class="pc-list">${chips}</div>` +
     `<button type="button" class="pc-wk" id="tdWk" aria-expanded="${tdWeekOpen}">Week` +
     `${icon('chevdown', tdWeekOpen ? 'flip' : '')}</button></div>` +
-    `<div class="pc-chips">${chips}</div>${tdWeekOpen ? tdWeekHtml(a, counts) : ''}</div>`
+    `${tdWeekOpen ? tdWeekHtml(a, counts) : ''}</div>`
   );
 }
 
@@ -4322,19 +4327,20 @@ function todayHtml(ag, agOffset) {
         `${wday(n.start) !== wday(now) ? ' · ' + esc(fmtDay(n.start, tz)) : ''}` +
         `${otherSide(n) ? ' · ' + esc(otherSide(n)) : ''}</div>
       ${nextJoin}</div>`
-      : `<div class="ivhero"><span class="eyebrow">Next up</span><div class="ivh-name">Nothing else today</div></div>`;
+      : '';
   const ofTotal = isToday ? `<small> of ${total}</small>` : '';
   const longestFree = longest ? esc(fmtHm(Math.round((longest.end - longest.start) / 60000))) : '–';
   const longestAt = longest ? 'free from ' + esc(fmtT(longest.start, tz).replace(':00', '')) : 'no free gap';
   const replyNote = reply ? ` · ${reply} need${reply === 1 ? 's' : ''} a reply` : '';
   html +=
-    `<div class="tdstats">
+    `<div class="tdsum"><div class="tdstats">
       <div class="tdst"><b>${left}${ofTotal}</b><span>${isToday ? 'meetings left' : 'meetings'}</span></div>
       <div class="tdst"><b>${booked ? esc(fmtHm(booked)) : '0'}</b><span>booked</span></div>
       <div class="tdst"><b>${longestFree}</b><span>${longestAt}</span></div>
       <button class="tdst ${clashN ? 'bad' : ''}" type="button" id="tdClash"><b>${clashN}</b>` +
     `<span>clash${clashN === 1 ? '' : 'es'}${replyNote}</span></button></div>` +
-    tdProjCard(ag);
+    tdProjCard(ag) +
+    '</div>';
   if (agOffset >= 0) {
     const bm = Math.round(
       blocked.filter(e => e.end > now).reduce((n, e) => n + (e.end - Math.max(e.start, now)) / 60000, 0)
