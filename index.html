@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = '8efc847475';</script>
+<script>window.TRACE_VER = '09aeb4d9e7';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -732,12 +732,12 @@
   .toast.ok .i { color: var(--new); }
   .toast.err .i { color: var(--remove); }
   .toast.warn .i { color: var(--moved); }
-  .toast .tmsg { display: grid; gap: 2px; min-width: 0; }
+  .toast .tmsg { display: grid; gap: 2px; min-width: 0; flex: 1; } /* buttons sit at the end, even when the toast spans the screen */
   .toast .tmsg b { font-weight: 700; }
   .toast.two { align-items: flex-start; width: auto; }
   .toast.two .i { margin-top: 2px; }
   .toast button { border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
-  .toast .tact { font-weight: 700; padding: 6px 10px; border-radius: 8px; background: rgba(127,127,127,.2); white-space: nowrap; flex: none; }
+  .toast .tact { font-weight: 700; padding: 6px 10px; border-radius: 8px; background: rgba(127,127,127,.2); white-space: nowrap; flex: none; align-self: center; }
   .toast .tx { padding: 2px; opacity: .6; flex: none; display: grid; }
   .toast .tx .i { color: inherit; width: 16px; height: 16px; margin: 0; }
   .empty { padding: 18px 14px; color: var(--muted); font-size: 14px; }
