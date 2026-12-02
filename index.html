@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = '8df3f8407f';</script>
+<script>window.TRACE_VER = 'e00cb6086a';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -274,6 +274,32 @@
   /* blocked time */
   .tdblk { background-color: var(--note-soft); background-image: repeating-linear-gradient(135deg, transparent 0 7px, color-mix(in srgb, var(--focus) 10%, transparent) 7px 8px); }
   .tdblk .tdr-n .i { width: 15px; height: 15px; color: var(--focus); flex: none; }
+  /* a held time: offered to someone, not confirmed yet */
+  .tdhold { cursor: default; background: var(--moved-soft); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--moved) 45%, transparent); border-radius: 12px; }
+  .tdhold .tdr-n .i { width: 15px; height: 15px; color: var(--moved); flex: none; }
+  .tdhold-acts { display: flex; align-items: center; gap: 2px; flex: none; }
+  .tdhold-acts .iconbtn { width: 36px; height: 36px; }
+  /* Find a time */
+  .hdtext { width: 100%; min-height: 104px; resize: vertical; font: inherit; line-height: 1.45; }
+  .hdthumbs { display: flex; flex-wrap: wrap; gap: 8px; }
+  .hdthumb { position: relative; width: 76px; height: 76px; border-radius: var(--r-sm); overflow: hidden; border: 1px solid var(--line); }
+  .hdthumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hdthumb .iconbtn { position: absolute; top: 3px; right: 3px; width: 26px; height: 26px; border-radius: 999px; background: var(--scrim); color: #fff; }
+  .hdwhat { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .hdwhat label { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); min-width: 0; }
+  .hdwin { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+  .hdwin b { color: var(--fg); font-weight: 600; } .hdwin .i { width: 16px; height: 16px; flex: none; }
+  .hdslots { display: grid; gap: 8px; }
+  .hdslot { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; text-align: left; border: 1px solid var(--line); border-radius: var(--r-md); background: var(--surface); color: var(--fg); font: inherit; cursor: pointer; }
+  .hdslot .box { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border: 1.5px solid var(--line-strong); border-radius: 7px; }
+  .hdslot .box .i { width: 14px; height: 14px; opacity: 0; }
+  .hdslot.on { border-color: var(--ink); }
+  .hdslot.on .box { background: var(--ink); border-color: var(--ink); color: var(--ink-fg); } .hdslot.on .box .i { opacity: 1; }
+  .hdslot b { display: block; font-size: 15px; font-weight: 600; } .hdslot small { font-size: 12.5px; color: var(--muted); }
+  .hdslot.busy small { color: var(--moved); }
+  .hdreply { display: grid; gap: 4px; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); font-size: 15px; }
+  .holdline { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--new); }
+  .holdline .i { width: 14px; height: 14px; flex: none; }
   button.tdgap { width: 100%; border: 0; background: none; font: inherit; cursor: pointer; }
   .tdgap > span { white-space: nowrap; }
   button.tdgap::before { flex: 0 0 6px; } button.tdgap::after { order: 1; } button.tdgap .tdgap-b { order: 2; margin-left: 0; }
@@ -967,6 +993,9 @@
   <div class="sheet sf" role="dialog" aria-modal="true" aria-labelledby="sfTitle" id="sfBody"></div>
 </div>
 
+<div class="sheet-wrap" id="holdSheet" hidden>
+  <div class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="hdTitle" id="holdBody"></div>
+</div>
 <div class="sheet-wrap" id="blkSheet" hidden>
   <div class="sheet tall" role="dialog" aria-modal="true" aria-labelledby="blkTitle" id="blkBody"></div>
 </div>
@@ -1956,11 +1985,13 @@ const histKind = h =>
     ? 'undo'
     : h.block || /^(Blocked time|Time off): /.test(h.range || '')
       ? 'block'
-      : h.voice || /^Voice: /.test(h.range || '')
-        ? 'voice'
-        : h.iv || /^Interview: /.test(h.range || '')
-          ? 'iv'
-          : 'photo';
+      : h.hold
+        ? 'hold'
+        : h.voice || /^Voice: /.test(h.range || '')
+          ? 'voice'
+          : h.iv || /^Interview: /.test(h.range || '')
+            ? 'iv'
+            : 'photo';
 function renderHist() {
   const Hall = S.history || [];
   if ($('actFilter')) {
@@ -2025,6 +2056,7 @@ function histRow(h, H, timeFmt) {
   const isVoice = h.voice || /^Voice: /.test(range);
   const isIv = h.iv || /^Interview: /.test(range);
   const isBlock = h.block || /^(Blocked time|Time off): /.test(range);
+  const isHold = !!h.hold;
   let title, kind;
   if (isUndo) {
     const w = range.slice(8);
@@ -2042,6 +2074,9 @@ function histRow(h, H, timeFmt) {
   } else if (isVoice) {
     title = '“' + range.replace(/^Voice: /, '') + '”';
     kind = 'Voice note';
+  } else if (isHold) {
+    title = range.replace(/^Held: /, '');
+    kind = /^(Confirmed|Released)/.test(range) ? range.split(':')[0].replace(' by invite', '') : 'Held';
   } else if (isBlock) {
     title = range.replace(/^(Blocked time|Time off): /, '');
     kind = h.ooo ? 'Time off' : 'Blocked time';
@@ -2055,7 +2090,19 @@ function histRow(h, H, timeFmt) {
   }
   const undone = h.undone || (!h.batch && H.some(x => x.code === h.code && x.range === 'Undo of ' + h.when)); // older entries without undo flags
   const canUndo = !undone && !isUndo && (h.batch || h.added > 0);
-  const ico = isUndo ? 'undo' : isVoice ? 'mic' : isBlock ? (h.ooo ? 'away' : 'lock') : isIv ? 'listcheck' : 'camera';
+  const ico = isUndo
+    ? 'undo'
+    : isHold
+      ? 'clock'
+      : isVoice
+        ? 'mic'
+        : isBlock
+          ? h.ooo
+            ? 'away'
+            : 'lock'
+          : isIv
+            ? 'listcheck'
+            : 'camera';
   const undoBtn = canUndo
     ? `<button class="btn sm ghost hundo" data-ts="${h.ts}" aria-label="Undo this sync">${icon('undo')}Undo</button>`
     : '';
@@ -2622,6 +2669,8 @@ function rowHtml(it, g) {
         }</span></span></label>`;
     }
   }
+  if (it.hold && !it.ignore)
+    lines += `<div class="holdline">${icon('clock')}Confirms the time you held for ${esc(it.hold.name)}</div>`;
   if (it.clashes && it.clashes.length && !it.ignore)
     lines +=
       `<div class="clashline">${icon('clash')}Clashes with ` + `${esc(it.clashes.map(c => c.title).join(', '))}</div>`;
@@ -2879,6 +2928,10 @@ function renderDone() {
       `${r.ended} repeating meeting${r.ended > 1 ? 's' : ''} of yours stop${r.ended > 1 ? '' : 's'} after this week.` +
       `</div>`
     : '';
+  const heldLine = r.holds
+    ? `<div class="muted small">${r.holds === 1 ? 'A time you held is' : r.holds + ' times you held are'} ` +
+      `confirmed, so the hold${r.holds > 1 ? 's were' : ' was'} released.</div>`
+    : '';
   const errBox = r.errors.length
     ? `<div class="notice warn">${icon('info')}<span class="grow">` +
       `<b>${r.errors.length} change${r.errors.length > 1 ? 's' : ''} couldn't be saved</b>` +
@@ -2890,7 +2943,8 @@ function renderDone() {
       <div class="muted">${source}</div>
       <div>${countsHtml(r.added, r.updated, r.removed)}</div>
       ${seriesLine}
-      ${endedLine}</div>
+      ${endedLine}
+      ${heldLine}</div>
     ${errBox}
     <div class="stack">
       <a class="btn ink block" href="${esc(r.calendarUrl || 'https:\/\/calendar.google.com')}" target="_blank" ` +
@@ -3779,7 +3833,8 @@ function renderTodaySide() {
     `<button class="linkbtn" type="button" id="sideAll">All interviews</button></div>${body}</div>
     <div class="side-card side-keys">` +
     `<span><kbd>←</kbd> <kbd>→</kbd> previous / next day · <kbd>T</kbd> today</span>` +
-    `<span><kbd>B</kbd> block hours · <kbd>O</kbd> time off · <kbd>N</kbd> add</span></div>`;
+    `<span><kbd>F</kbd> find a time (or paste a chat screenshot) · <kbd>B</kbd> block hours · ` +
+    `<kbd>O</kbd> time off · <kbd>N</kbd> add</span></div>`;
   bindIvRows(el);
   $('sideAll').onclick = () => go('iv');
   if ($('sideRetry'))
@@ -3804,6 +3859,7 @@ document.addEventListener('keydown', e => {
   else if (k === 't' || k === 'T') loadToday(0);
   else if (k === 'b' || k === 'B') openBlock(agWant === 0 ? null : addDay(wday(Date.now()), agWant));
   else if (k === 'o' || k === 'O') openOoo();
+  else if (k === 'f' || k === 'F') openHold();
   else if ((k === 'n' || k === 'N') && $('plusBtn')) $('plusBtn').click();
   else return;
   e.preventDefault();
@@ -3839,6 +3895,21 @@ function tdRow(e, tz, now, extra) {
       `${esc(fmtT(e.end, tz))} · others see “Busy”</span>` +
       `</span>${icon('chev', 'chev')}</div>`
     );
+  if (e.hold) {
+    const hp = prof(e.hold.profileId);
+    const name = [e.hold.title, e.hold.people].filter(Boolean).join(' · ') || e.title.replace(/^Held · /, '');
+    const of = e.hold.n > 1 ? ' · 1 of ' + e.hold.n + ' times you offered' : '';
+    return (
+      `<div class="tdr tdhold ${e.end <= now ? 'dim' : ''}">
+    <span class="tdr-t tnum">${esc(fmtT(e.start, tz))}<small>${tdSub(e)}</small></span>
+    <span class="tdr-b"><span class="tdr-n">${hp ? chip(hp, true) : ''}${icon('clock')}` +
+      `<span class="tdr-x">${esc(name)}</span></span>` +
+      `<span class="tdr-s">Held${esc(of)} · others see “Busy”</span></span>
+    <span class="tdhold-acts"><button class="btn sm ink" type="button" data-hok="${esc(e.id)}">Confirm</button>` +
+      `<button class="iconbtn" type="button" data-hrel="${esc(e.id)}" aria-label="Release this held time">` +
+      `${icon('x')}</button></span></div>`
+    );
+  }
   if (e.block)
     return (
       `<div class="tdr tdblk ${e.end <= now ? 'dim' : ''}" role="button" tabindex="0" data-blk="${e.start}">
@@ -3930,6 +4001,8 @@ function renderToday() {
         openBlock(wday(a), { start: a, end: z });
       })
   );
+  el.querySelectorAll('[data-hok]').forEach(b => (b.onclick = () => holdAct('confirm', b.dataset.hok, b)));
+  el.querySelectorAll('[data-hrel]').forEach(b => (b.onclick = () => holdAct('release', b.dataset.hrel, b)));
   el.querySelectorAll('[data-blk]').forEach(b => {
     b.onclick = () => openBlock(wday(+b.dataset.blk));
     b.onkeydown = ev => {
@@ -3973,14 +4046,15 @@ function todayHtml(ag, agOffset) {
     now = Date.now(),
     isToday = agOffset === 0;
   const evs = ag.events.slice().sort((a, b) => a.start - b.start);
-  const mine = evs.filter(e => !e.forOther && e.resp !== 'declined' && !e.free && !e.block);
+  const mine = evs.filter(e => !e.forOther && e.resp !== 'declined' && !e.free && !e.block && !e.hold);
   const blocked = evs.filter(e => e.block);
+  const held = evs.filter(e => e.hold);
   const inDay = (a, b) => Math.max(0, (Math.min(b, ag.to) - Math.max(a, ag.from)) / 60000);
   // numbers
   const total = mine.length,
     left = isToday ? mine.filter(e => e.end > now).length : total;
   const booked = Math.round(tdMerge(mine).reduce((n, b) => n + inDay(b.start, b.end), 0));
-  const blocks = tdMerge(mine.concat(blocked).filter(e => !isToday || e.end > now)); // blocked time isn't free time
+  const blocks = tdMerge(mine.concat(blocked, held).filter(e => !isToday || e.end > now)); // blocked or held time isn't free
   let gapFrom = blocks[0] ? blocks[0].start : ag.from; // free time between meetings, not before the first one
   const gaps = [];
   blocks.forEach(b => {
@@ -4130,7 +4204,7 @@ function todayHtml(ag, agOffset) {
         : `<div class="tdgap">${label}</div>`;
   };
   rest.forEach(e => {
-    if (e.block) {
+    if (e.block || e.hold) {
       flush();
       gap(e.start);
       mark(e);
@@ -6126,6 +6200,7 @@ const ALERT_ICON = {
   iv: 'listcheck',
   clash: 'clash',
   block: 'lock',
+  hold: 'clock',
   hand: 'send',
   summary: 'sun',
   credit: 'chart',
@@ -7730,6 +7805,8 @@ async function sfStep3(b) {
 function openPlus() {
   $('plBody').innerHTML =
     `
+    <button type="button" id="plHold">${icon('clock')}<b>Find a time</b>` +
+    `<small>From a chat: offer open times, hold them</small></button>
     <button type="button" id="plIv">${icon('listcheck')}<b>Schedule an interview</b>` +
     `<small>Pick a free time, review, save</small></button>
     <button type="button" id="plPhoto">${icon('camera')}<b>Photo of a project calendar</b>` +
@@ -7740,6 +7817,10 @@ function openPlus() {
     `<small>Same as voice, by keyboard</small></button>`;
   openSheet('plusSheet');
   const close = () => closeSheet('plusSheet');
+  $('plHold').onclick = () => {
+    close();
+    openHold();
+  };
   $('plIv').onclick = () => {
     close();
     openIvForm(null);
@@ -8533,6 +8614,317 @@ async function applyVoiceNow() {
   });
   $('abSecondary').disabled = false;
 }
+/* ───────── Find a time: a chat → your open times → hold the ones you offer ───────── */
+let hd = null; // the sheet: { step: 'input'|'reading'|'plan', images, text, plan, sel: Set of starts, title, people, profileId }
+
+function openHold(pre) {
+  hd = { step: 'input', images: [], text: '', plan: null, sel: new Set() };
+  openSheet('holdSheet', closeHold);
+  renderHold();
+  if (pre && pre.files) holdAddFiles(pre.files);
+}
+function closeHold() {
+  closeSheet('holdSheet');
+  hd = null;
+}
+
+async function holdAddFiles(files) {
+  const imgs = [...files].filter(f => /^image\//.test(f.type)).slice(0, 3 - hd.images.length);
+  for (const f of imgs) {
+    try {
+      hd.images.push(await fileToJpeg(f));
+    } catch (e) {
+      showError(e);
+    }
+  }
+  if (hd && hd.step === 'input') renderHold();
+}
+
+async function holdRead(btn) {
+  hd.text = ($('hdText') && $('hdText').value.trim()) || '';
+  if (!hd.images.length && !hd.text) return;
+  hd.step = 'reading';
+  renderHold();
+  try {
+    const plan = await run('holdRead', { images: hd.images.map(({ data, mime }) => ({ data, mime })), text: hd.text });
+    if (!hd) return;
+    hd.plan = plan;
+    hd.title = plan.title;
+    hd.people = plan.people.join(', ');
+    hd.profileId = plan.profileId;
+    // what you already offered is what you hold; otherwise pick from the open times
+    const pick = plan.offered.length ? plan.offered : plan.suggestions.slice(0, 2);
+    hd.sel = new Set(pick.map(t => t.start));
+    hd.step = 'plan';
+    renderHold();
+  } catch (e) {
+    if (!hd) return;
+    hd.step = 'input';
+    renderHold();
+    showError(e, { retry: () => holdRead() });
+  }
+}
+
+const hdZone = ms => tzAbbr(WTZ(), ms).replace(/^E[SD]T$/, 'ET');
+const hdDay = ms =>
+  new Intl.DateTimeFormat('en-US', { timeZone: WTZ(), weekday: 'short', month: 'short', day: 'numeric' }).format(ms);
+/** "Thu, Dec 3 · 11:00 AM ET" */
+const hdWhen = ms => hdDay(ms) + ' · ' + fmtT(ms, WTZ()) + ' ' + hdZone(ms);
+
+/** The message to send: "Thursday 11 AM or 12:30 PM EST works for me." */
+function hdReply(times) {
+  const z = tzAbbr(WTZ(), times[0].start);
+  const day = ms => new Intl.DateTimeFormat('en-US', { timeZone: WTZ(), weekday: 'long' }).format(ms);
+  const hour = ms =>
+    new Intl.DateTimeFormat('en-US', { timeZone: WTZ(), hour: 'numeric', minute: '2-digit' })
+      .format(ms)
+      .replace(':00', '');
+  const oneDay = times.every(t => day(t.start) === day(times[0].start));
+  const parts = times.map((t, i) => (oneDay && i ? hour(t.start) : day(t.start) + ' ' + hour(t.start)));
+  const list = parts.length > 1 ? parts.slice(0, -1).join(', ') + ' or ' + parts[parts.length - 1] : parts[0];
+  return list + ' ' + z + ' works for me.';
+}
+
+function hdSlotRow(t, kind) {
+  const on = hd.sel.has(t.start);
+  const local = etDiffers(t.start) ? fmtT(t.start, S.settings.homeTz) + ' your time' : '';
+  const note = t.clash ? 'You’re busy then' : kind === 'offered' ? 'You offered this' : 'Free';
+  return (
+    `<button type="button" class="hdslot${on ? ' on' : ''}${t.clash ? ' busy' : ''}" data-hs="${t.start}" ` +
+    `aria-pressed="${on}"><span class="box">${icon('check')}</span>` +
+    `<span class="grow"><b class="tnum">${esc(hdWhen(t.start))}</b>` +
+    `<small>${esc([local, note].filter(Boolean).join(' · '))}</small></span></button>`
+  );
+}
+
+function renderHold() {
+  const el = $('holdBody'),
+    h = hd;
+  if (!h) return;
+  let html =
+    `<div class="ivs-h"><h2 id="hdTitle">Find a time</h2>` +
+    `<button class="iconbtn" type="button" id="hdX" aria-label="Close">${icon('x')}</button></div>`;
+  if (h.step === 'input') {
+    const thumbs = h.images.length
+      ? `<div class="hdthumbs">${h.images
+          .map(
+            (im, i) =>
+              `<span class="hdthumb"><img src="${im.src}" alt="Screenshot ${i + 1}">` +
+              `<button type="button" class="iconbtn" data-hdrm="${i}" aria-label="Remove screenshot">${icon('x')}` +
+              `</button></span>`
+          )
+          .join('')}</div>`
+      : '';
+    html +=
+      `<div class="hint" style="margin:-8px 0 0">Add the chat where someone asks when you’re free. ` +
+      `Relay finds your open times and holds the ones you offer.</div>
+      <textarea class="in hdtext" id="hdText" rows="4" placeholder="Paste the messages here, or a screenshot">` +
+      `${esc(h.text)}</textarea>
+      ${thumbs}
+      <div class="two"><button class="btn" type="button" id="hdPick">${icon('image')}Screenshot</button>` +
+      `<button class="btn ink" type="button" id="hdRead">Find times</button></div>
+      <input type="file" id="hdFile" accept="image/*" multiple hidden>`;
+  } else if (h.step === 'reading') {
+    html +=
+      `<div class="tdload" role="status"><span class="spin-sm" aria-hidden="true"></span>Reading the chat…</div>` +
+      `<div class="group">${skelRows(3)}</div>`;
+  } else {
+    const p = h.plan;
+    const win = p.windows.length
+      ? p.windows
+          .slice(0, 2)
+          .map(w => hdDay(w.start) + ' · ' + fmtT(w.start, WTZ()) + ' – ' + fmtT(w.end, WTZ()) + ' ' + hdZone(w.end))
+          .join(', ')
+      : '';
+    const projPicks = [{ id: '', code: 'None' }]
+      .concat(S.profiles || [])
+      .map(
+        x =>
+          `<button type="button" class="pick" data-hdp="${esc(x.id)}" aria-pressed="${(h.profileId || '') === x.id}">` +
+          `${esc(x.code)}</button>`
+      )
+      .join('');
+    const offered = p.offered.map(t => hdSlotRow(t, 'offered')).join('');
+    const open = p.suggestions
+      .filter(t => !p.offered.some(o => o.start === t.start))
+      .map(t => hdSlotRow(t, 'open'))
+      .join('');
+    const times = hdTimes();
+    const newOnes = times.filter(t => !p.offered.some(o => o.start === t.start));
+    const reply = newOnes.length ? hdReply(times) : '';
+    const label = !times.length
+      ? 'Pick a time to hold'
+      : 'Hold ' + (times.length === 1 ? 'this time' : times.length + ' times') + (reply ? ' & copy reply' : '');
+    html +=
+      `<div class="hdwhat"><label><span>Meeting</span><input class="in" id="hdName" maxlength="80" ` +
+      `value="${esc(h.title)}"></label><label><span>With</span><input class="in" id="hdWith" maxlength="120" ` +
+      `value="${esc(h.people)}" placeholder="Who"></label></div>
+      <div class="picks" role="group" aria-label="Project">${projPicks}</div>` +
+      (win
+        ? `<div class="hdwin">${icon('clock')}<span>They can do <b>${esc(win)}</b> · ${p.mins} min</span></div>`
+        : '') +
+      (offered ? `<div class="ghead">You offered</div><div class="hdslots">${offered}</div>` : '') +
+      `<div class="ghead">${offered ? 'Or offer' : 'Your open times'}</div>` +
+      (open
+        ? `<div class="hdslots">${open}</div>`
+        : `<div class="empty">No free time in that window. Ask them for another day.</div>`) +
+      (reply ? `<div class="hdreply"><span class="eyebrow">Reply</span>${esc(reply)}</div>` : '') +
+      `<div class="actions"><button class="btn ink block" type="button" id="hdHold" ` +
+      `${times.length ? '' : 'disabled'}>${icon('clock')}${esc(label)}</button></div>
+      <div class="hint">Held times are private: others see “Busy”. Relay releases them when the invite arrives or ` +
+      `a project photo shows the meeting.</div>`;
+  }
+  sheetPaint(el, html);
+  bindHold();
+}
+
+/** The picked times, in order. */
+function hdTimes() {
+  const p = hd.plan,
+    all = p.offered.concat(p.suggestions);
+  return [...hd.sel]
+    .sort((a, b) => a - b)
+    .map(s => all.find(t => t.start === s))
+    .filter(Boolean);
+}
+
+function bindHold() {
+  $('hdX').onclick = closeHold;
+  const body = $('holdBody');
+  body.onpaste = ev => {
+    const files = [...((ev.clipboardData && ev.clipboardData.files) || [])];
+    if (hd && hd.step === 'input' && files.length) {
+      ev.preventDefault();
+      holdAddFiles(files);
+    }
+  };
+  body.ondragover = ev => ev.preventDefault();
+  body.ondrop = ev => {
+    ev.preventDefault();
+    if (hd && hd.step === 'input') holdAddFiles(ev.dataTransfer.files);
+  };
+  if (hd.step === 'input') {
+    $('hdText').oninput = () => (hd.text = $('hdText').value);
+    $('hdPick').onclick = () => $('hdFile').click();
+    $('hdFile').onchange = ev => holdAddFiles(ev.target.files);
+    $('hdRead').onclick = ev => holdRead(ev.currentTarget);
+    body.querySelectorAll('[data-hdrm]').forEach(
+      b =>
+        (b.onclick = () => {
+          hd.images.splice(+b.dataset.hdrm, 1);
+          renderHold();
+        })
+    );
+    return;
+  }
+  if (hd.step !== 'plan') return;
+  $('hdName').oninput = () => (hd.title = $('hdName').value);
+  $('hdWith').oninput = () => (hd.people = $('hdWith').value);
+  body.querySelectorAll('[data-hdp]').forEach(
+    b =>
+      (b.onclick = () => {
+        hd.profileId = b.dataset.hdp;
+        renderHold();
+      })
+  );
+  body.querySelectorAll('[data-hs]').forEach(
+    b =>
+      (b.onclick = () => {
+        const s = +b.dataset.hs;
+        if (hd.sel.has(s)) hd.sel.delete(s);
+        else hd.sel.add(s);
+        renderHold();
+      })
+  );
+  $('hdHold').onclick = ev => holdSave(ev.currentTarget);
+}
+
+async function holdSave(btn) {
+  const p = hd.plan,
+    times = hdTimes();
+  if (!times.length) return;
+  const reply = times.some(t => !p.offered.some(o => o.start === t.start)) ? hdReply(times) : '';
+  if (reply) copyText(reply); // inside the tap, so the browser allows it
+  await withBusy(btn, 'Holding…', async () => {
+    try {
+      const r = await run('holdSet', {
+        title: (hd.title || '').trim(),
+        people: (hd.people || '')
+          .split(',')
+          .map(x => x.trim())
+          .filter(Boolean),
+        profileId: hd.profileId || '',
+        times: times.map(t => ({ start: t.start, end: t.end }))
+      });
+      closeHold();
+      toast(reply ? 'Reply copied. Paste it in the chat.' : 'Relay releases it when the meeting is confirmed.', {
+        type: 'ok',
+        title: 'Held ' + (times.length === 1 ? hdWhen(times[0].start) : times.length + ' times'),
+        action: { label: 'Undo', fn: () => holdUndo(r.hist) }
+      });
+      if (view === 'today') loadToday(agWant);
+    } catch (e) {
+      showError(e);
+    }
+  });
+}
+
+async function holdUndo(hist) {
+  toastBusy('Undoing…');
+  try {
+    await run('undoEntry', hist);
+    toast('Undone', { type: 'ok' });
+  } catch (e) {
+    hideToast();
+    showError(e);
+  }
+  if (view === 'today') loadToday(agWant);
+}
+
+/** Confirm or release a held time from Today. */
+async function holdAct(kind, id, btn) {
+  await withBusy(btn, kind === 'confirm' ? 'Confirming…' : 'Releasing…', async () => {
+    try {
+      const r = await run(kind === 'confirm' ? 'holdConfirm' : 'holdRelease', id);
+      toast(kind === 'confirm' ? 'It’s a normal meeting now. Other held times were released.' : 'Released.', {
+        type: 'ok',
+        title: kind === 'confirm' ? 'Confirmed' : undefined,
+        action: { label: 'Undo', fn: () => holdUndo(r.hist) }
+      });
+      loadToday(agWant);
+    } catch (e) {
+      showError(e);
+      loadToday(agWant);
+    }
+  });
+}
+
+function copyText(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText)
+    return navigator.clipboard.writeText(text).catch(() => copyTextOld(text));
+  copyTextOld(text);
+}
+function copyTextOld(text) {
+  const t = document.createElement('textarea');
+  t.value = text;
+  t.setAttribute('readonly', '');
+  t.style.cssText = 'position:fixed;opacity:0';
+  document.body.appendChild(t);
+  t.select();
+  try {
+    document.execCommand('copy');
+  } catch (e) {}
+  t.remove();
+}
+
+// A screenshot pasted anywhere (Mac: ⌘V on Today or Sync) starts Find a time with it.
+document.addEventListener('paste', ev => {
+  if (openSheets.length || /^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || '')) return;
+  const files = [...((ev.clipboardData && ev.clipboardData.files) || [])].filter(f => /^image\//.test(f.type));
+  if (!files.length || !S || !S.settings) return;
+  ev.preventDefault();
+  openHold({ files });
+});
 /* ───────── boot ───────── */
 function lockedScreen() {
   document.body.innerHTML =
