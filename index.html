@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = 'e921097310';</script>
+<script>window.TRACE_VER = '321cd25e39';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -636,6 +636,7 @@
   .actionbar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 15; background: var(--bg); border-top: 1px solid var(--line);
     padding-block: 12px calc(12px + env(safe-area-inset-bottom, 0px));
     padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px)); }
+  body:has(#actionbar:not([hidden])) main { padding-bottom: calc(150px + env(safe-area-inset-bottom, 0px)); }   /* the last row never hides under the bar */
   .actionbar .in-bar { max-width: var(--maxw); margin: 0 auto; display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
 
   /* progress sheet */
@@ -1634,7 +1635,7 @@ function prepReview() {
     review.items.forEach(it => {
       const g = GROUPS.find(x => x.kind === it.kind);
       it.sel = g ? g.on : false;
-      if (it.kind === 'mine') { it.sel = !!it.movedTo; it.endSeries = false; }
+      if (it.kind === 'mine') { it.sel = !!it.movedTo && !it.guessMove; it.endSeries = false; }   // a guessed move waits for you
       if (it.maybe) it.sel = false;
       if (it.check === 'cancel' || (it.check === 'single' && it.checkBy === 'second')) it.sel = false;
       if (it.alt) { it.optA = { start: it.start, end: it.end, date: it.date }; it.pick = 0; }
@@ -1663,7 +1664,7 @@ $('upIn').onchange = onFiles;
 function renderReview() {
   const r = review, p = prof(r.profileId);
   const n = k => r.items.filter(i => i.kind === k && !needsLook(i) && !i.past).length;
-  const look = r.items.filter(i => needsLook(i) && !i.past), off = i => !i.past && (i.kind === 'missing' || i.kind === 'mine') && !i.sel;
+  const look = r.items.filter(i => needsLook(i) && !i.past), off = i => !i.past && (i.kind === 'missing' || i.kind === 'mine') && !i.sel && !i.movedTo;
   const pills = [];
   if (look.length) pills.push(`<span class="pill moved">${look.length} to look at</span>`);
   if (n('new')) pills.push(`<span class="pill new">${n('new')} new</span>`);
@@ -1804,6 +1805,7 @@ function rowHtml(it, g) {
   const disagree = it.alt && !it.edited;
   const T = (cls, ic, text, why) => `<button type="button" class="tag ${cls}" data-tip="${esc(why)}">${ic ? icon(ic) : ''}${esc(text)}</button>`;
   if (it.edited) tags.push(T('edit', 'pencil', 'Edited', 'You changed this event. Future photos still recognise it by the title the AI read.'));
+  if (it.maybeFrom && it.kind === 'new') lines += `<div class="was">Looks like your “${esc(it.maybeFrom.title)}” moved here from ${esc(fmtDay(it.maybeFrom.start, r.homeTz).replace(/,.*/, ''))}.</div>`;
   const ask = lookQ(it);
   if (ask) lines += `<div class="ask">${icon('info')}<span>${esc(ask)}</span></div>`;
   if (it.weeklyFrom && it.weekly && !it.ignore) tags.push(T('ok', 'repeat', 'Weekly', 'Seen at the same time last week, so it will be added as a weekly series.'));
@@ -1820,7 +1822,8 @@ function rowHtml(it, g) {
       <span><b>Repeat every ${esc(it.weekday || fmtDay(it.start, r.srcTz).split(',')[0])}</b><br><span class="muted">Same time last week (${esc(fmtDay(it.weeklyFrom, r.homeTz))}). ${it.weekly ? 'Added as a weekly series with no end date. Stop it any time in Google Calendar.' : 'Added as a single meeting.'}</span></span></label>`;
   }
   if (it.kind === 'mine') {
-    if (it.movedTo) lines += `<div class="was">The photo shows “${esc(it.movedTitle)}” at ${esc(fmtT(it.movedTo, r.homeTz))} instead</div>`;
+    if (it.movedTo && it.guessMove) lines += `<div class="ask">${icon('info')}<span>Moved to ${esc(fmtDay(it.movedTo, r.homeTz).replace(/,.*/, ''))} ${esc(fmtT(it.movedTo, r.homeTz))}? The photo has “${esc(it.movedTitle)}” there and nothing on this day. Tick to remove this day.</span></div>`;
+    else if (it.movedTo) lines += `<div class="was">The photo shows “${esc(it.movedTitle)}” at ${esc(fmtT(it.movedTo, r.homeTz))} instead</div>`;
     else if (it.dupOf) lines += `<div class="was">Relay already has “${esc(it.dupOf)}” at this time, so this is a second copy</div>`;
     if (it.seriesId && review.items.find(x => x.kind === 'mine' && x.seriesId === it.seriesId) === it) {
       const n = review.items.filter(x => x.kind === 'mine' && x.seriesId === it.seriesId).length;
@@ -3567,6 +3570,16 @@ async function pushTestNow(btn) {
   });
 }
 /** A tapped notification opens the screen it is about: 'today', 'clash' or 'iv:<id>'. */
+/* iPhone: after the keyboard closes (e.g. editing a time in Review), iOS can leave bars pinned to the
+   bottom floating where the keyboard was, with empty space under them. A 1px scroll puts them back. */
+(function keyboardFix() {
+  const nudge = () => setTimeout(() => { const y = window.scrollY; window.scrollTo(window.scrollX, y + 1); window.scrollTo(window.scrollX, y); }, 80);
+  document.addEventListener('focusout', e => { if (e.target && e.target.matches && e.target.matches('input, textarea, select')) nudge(); });
+  if (window.visualViewport) {
+    let last = visualViewport.height;
+    visualViewport.addEventListener('resize', () => { const h = visualViewport.height; if (h > last + 80) nudge(); last = h; });   // keyboard went away
+  }
+})();
 /* ───────── notifications list: everything Relay sent you, 30 days ───────── */
 let alertsData = null, alertHi = '', alertsCount = null;
 function alertsBadge(n) {
