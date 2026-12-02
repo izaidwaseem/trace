@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = '8e67c986a4';</script>
+<script>window.TRACE_VER = '2f59bf1533';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -555,6 +555,11 @@
   .tag.warn { background: var(--moved-soft); color: var(--moved); }
   .tag.edit { background: var(--note-soft); color: var(--focus); }
   .tag.ok { background: var(--new-soft); color: var(--new); }
+  .ask { display: flex; gap: 6px; align-items: flex-start; margin-top: 6px; font-size: 13px; font-weight: 500; color: var(--moved); }
+  .ask .i { width: 14px; height: 14px; margin-top: 2px; flex: none; }
+  .clashline .i { width: 13px; height: 13px; vertical-align: -2px; margin-right: 4px; }
+  .row .srcin { color: var(--faint); font-size: 12.5px; white-space: nowrap; }
+  .rvnotes { display: grid; gap: 4px; padding: 0 4px; font-size: 12.5px; color: var(--muted); }
   .choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
   .choice { display: grid; gap: 2px; text-align: left; padding: 9px 11px; border-radius: 10px; border: 1.5px solid var(--line-strong);
     background: var(--surface); font-size: 14px; font-variant-numeric: tabular-nums; min-width: 0; }
@@ -1326,7 +1331,8 @@ function fmtRange(a, b, tz) {
 function when(it, tz, startKey, endKey) {
   const s = it[startKey || 'start'], e = it[endKey || 'end'];
   if (it.allDay || s == null) return { day: dateDay(it.date) + (it.endDate && it.endDate !== it.date ? ' – ' + dateDay(it.endDate) : ''), time: 'All day' };
-  return { day: fmtDay(s, tz), time: fmtRange(s, e, tz) + ' ' + tzAbbr(tz, s) };
+  const home = (S && S.settings && S.settings.homeTz) || (review && review.homeTz);   // your own time needs no label
+  return { day: fmtDay(s, tz), time: fmtRange(s, e, tz) + (tz === home ? '' : ' ' + tzAbbr(tz, s)) };
 }
 
 /* ───────── tooltips (tap on phone, click on desktop) ───────── */
@@ -1652,13 +1658,14 @@ $('upIn').onchange = onFiles;
 /* ───────── review ───────── */
 function renderReview() {
   const r = review, p = prof(r.profileId);
-  const n = k => r.items.filter(i => i.kind === k).length;
-  const rm = n('canceled') + n('missing') + n('mine');
+  const n = k => r.items.filter(i => i.kind === k && !needsLook(i)).length;
+  const look = r.items.filter(needsLook), off = i => (i.kind === 'missing' || i.kind === 'mine') && !i.sel;
   const pills = [];
+  if (look.length) pills.push(`<span class="pill moved">${look.length} to look at</span>`);
   if (n('new')) pills.push(`<span class="pill new">${n('new')} new</span>`);
-  if (n('moved') + n('changed')) pills.push(`<span class="pill moved">${n('moved') + n('changed')} changed</span>`);
-  if (rm) pills.push(`<span class="pill remove">${rm} to check</span>`);
-  if (n('unchanged')) pills.push(`<span class="pill">${n('unchanged')} already in calendar</span>`);
+  if (n('moved') + n('changed')) pills.push(`<span class="pill moved">${n('moved') + n('changed')} moved</span>`);
+  if (n('canceled')) pills.push(`<span class="pill remove">${n('canceled')} cancelled</span>`);
+  if (n('unchanged')) pills.push(`<span class="pill">${n('unchanged')} already there</span>`);
 
   let side = `<div class="group">
     <div class="sum">${chip(p)}
@@ -1667,15 +1674,23 @@ function renderReview() {
       ${r.photos && r.photos.length ? `<button class="thumb" id="thumbBtn" aria-label="View photo"><img src="${r.photos[0]}" alt="">${r.photos.length > 1 ? `<span class="n">${r.photos.length}</span>` : ''}</button>` : ''}
     </div>
     ${pills.length ? `<div class="pills" style="border-top:0">${pills.join('')}</div>` : ''}
-    ${r.sameTz ? '' : `<div class="tzline">${icon('globe')}<span>Photo shows ${esc(tzName(r.srcTz))} time. Times below are converted to yours.${tip('Events are saved at the right moment, so Google Calendar shows them in your time. The grey line under each event shows the time as it appears in the photo.')}</span></div>`}
-    ${r.doubleCheck ? dcLine(r.doubleCheck) : ''}
+    ${r.sameTz ? '' : `<div class="tzline">${icon('globe')}<span>Photo in ${esc(tzName(r.srcTz))} time, shown in yours.</span></div>`}
   </div>`;
-
-  (r.warnings || []).forEach(w => { side += `<div class="notice">${icon('info')}<span class="grow">${esc(w)}</span></div>`; });
+  // notes: the one that matters stands out; the rest are quiet lines
+  const warns = r.warnings || [], loud = w => /Couldn’t check|couldn't read its date|double-check the dates|couldn't interpret|expects/i.test(w);
+  warns.filter(loud).forEach(w => { side += `<div class="notice warn">${icon('info')}<span class="grow">${esc(w)}</span></div>`; });
+  const quietNotes = warns.filter(w => !loud(w));
+  if (quietNotes.length) side += `<div class="rvnotes">${quietNotes.map(w => `<div>${esc(w)}</div>`).join('')}</div>`;
 
   let html = '';
+  if (look.length) {
+    html += `<div class="section"><div class="ghead">Needs a quick look <span class="cnt">${look.length}</span></div>
+      <div class="hint">The photo was hard to read here. Compare with it, then tick what’s right.</div><div class="group">`;
+    look.forEach(it => { html += rowHtml(it, GROUPS.find(g => g.kind === it.kind)); if (r.editing === it.idx) html += editorHtml(it); });
+    html += `</div></div>`;
+  }
   GROUPS.forEach(g => {
-    const list = r.items.filter(i => i.kind === g.kind);
+    const list = r.items.filter(i => i.kind === g.kind && !needsLook(i) && !off(i));
     if (!list.length) return;
     html += `<div class="section"><div class="ghead">${esc(g.label)} <span class="cnt">${list.length}</span></div>
       ${g.hint ? `<div class="hint">${esc(g.hint)}</div>` : ''}<div class="group">`;
@@ -1683,10 +1698,18 @@ function renderReview() {
     html += `</div></div>`;
   });
 
+  // not in the photo (usually cropped): nothing happens unless you tick one
+  const gone = r.items.filter(off);
+  if (gone.length) {
+    html += `<details class="section"><summary class="ghead" style="cursor:pointer;list-style:none">${icon('chevdown')} Not in the photo <span class="cnt">${gone.length}</span></summary>
+      <div class="hint">Usually just outside the photo. Nothing changes unless you tick one.</div><div class="group">`;
+    gone.forEach(it => { html += rowHtml(it, GROUPS.find(g => g.kind === it.kind)); });
+    html += `</div></details>`;
+  }
   const quiet = r.items.filter(i => i.kind === 'unchanged' || i.kind === 'ignored');
   if (quiet.length) {
     html += `<details class="section"><summary class="ghead" style="cursor:pointer;list-style:none">
-      ${icon('chevdown')} Already handled <span class="cnt">${quiet.length}</span></summary><div class="group">` +
+      ${icon('chevdown')} Already in your calendar <span class="cnt">${quiet.length}</span></summary><div class="group">` +
       quiet.map(it => { const w = when(it, r.homeTz); return `<div class="row"><div class="txt"><div class="t">${esc(it.title)}</div>
         <div class="when tnum"><span class="d">${esc(w.day)}</span> ${esc(w.time)}</div>
         ${it.kind === 'ignored' ? '<div class="tags"><span class="tag">Ignored</span></div>' : ''}
@@ -1734,6 +1757,23 @@ function renderReview() {
   updateApply();
 }
 
+/**
+ * Rows that need you: the photo was hard to read for them. Everything else Relay is sure about.
+ * (Behind this are two AI readings of the photo; you only ever see the one plain question.)
+ */
+function needsLook(it) {
+  if (it.edited || it.ignore || !['new', 'moved', 'changed'].includes(it.kind)) return false;
+  return !!(it.alt || it.maybe || it.check === 'single' || it.check === 'cancel' || it.confidence === 'low');
+}
+function lookQ(it) {
+  if (!needsLook(it)) return '';
+  if (it.alt) return dayDiffers(it) ? 'Which day is it on? Tap the one in the photo.' : 'Which time is right? Tap the one in the photo.';
+  if (it.maybe && it.kind === 'changed') return 'Did the end time change? Tick it if the photo shows a new end.';
+  if (it.maybe) return 'Did it move? Tick it if the photo shows the new time.';
+  if (it.check === 'cancel') return 'Still on? It may be cancelled. Tick it to add it.';
+  if (it.check === 'single') return 'Is this in the photo? Tick it if you see it.';
+  return 'Is this right? Compare with the photo.';
+}
 /** Double-check put this meeting on two different days (compare in the home time zone). */
 function dayDiffers(it) {
   if (!it.alt || !it.optA) return false;
@@ -1743,36 +1783,25 @@ function rowHtml(it, g) {
   const r = review;
   const editable = ['new', 'moved', 'changed'].includes(it.kind) && !it.ignore;
   const w = when(it, r.homeTz);
-  let lines = `<div class="when tnum"><span class="d">${esc(w.day)}</span> ${esc(w.time)}</div>`;
+  const inPhoto = !r.sameTz && !it.allDay && it.start != null ? `<span class="srcin">· ${esc(fmtT(it.start, r.srcTz))} in photo</span>` : '';
+  let lines = `<div class="when tnum"><span class="d">${esc(w.day)}</span> ${esc(w.time)} ${inPhoto}</div>`;
   if ((it.kind === 'moved' || it.kind === 'changed') && it.oldStart != null) {
     const o = when(it, r.homeTz, 'oldStart', 'oldEnd');
     lines += `<div class="was tnum">was <s>${esc(o.day)} ${esc(o.time)}</s></div>`;
-  }
-  if (!r.sameTz && !it.allDay && it.start != null) {
-    const s = when(it, r.srcTz);
-    lines += `<div class="src tnum">${esc(s.time)} in the photo</div>`;
   }
   const tags = [];
   const disagree = it.alt && !it.edited;
   const T = (cls, ic, text, why) => `<button type="button" class="tag ${cls}" data-tip="${esc(why)}">${ic ? icon(ic) : ''}${esc(text)}</button>`;
   if (it.edited) tags.push(T('edit', 'pencil', 'Edited', 'You changed this event. Future photos still recognise it by the title the AI read.'));
-  else if (disagree && dayDiffers(it)) tags.push(T('warn', 'double', 'Models disagree on the day', 'Two AI models put this meeting in different day columns. Tap the day that matches the photo.'));
-  else if (disagree) tags.push(T('warn', 'double', 'Models disagree on the time', 'Two AI models read different times for this meeting. Tap the time that matches the photo.'));
-  else if (it.check === 'agree') tags.push(T('ok', 'double', 'Both models agree', 'Two AI models read this photo separately and got the same time.'));
-  else if (it.check === 'cancel') tags.push(T('warn', '', 'One model saw this as cancelled', "Only one of the two models thought this meeting was cancelled, so it's unticked. Tick it to add it anyway."));
-  else if (it.check === 'single') tags.push(T('warn', '', 'Only one model saw this', 'Only one of the two AI models found this meeting. Check it against the photo before adding.'));
-  else if (it.estimated && !it.maybe) tags.push(T('warn', 'clock', 'Time estimated', "This calendar doesn't print times on events, so the AI measured the block against the hour grid. Tap the row to correct it."));
-  else if (it.confidence === 'low') tags.push(T('warn', '', 'Check this one', 'The AI was unsure about this event. Compare it with the photo.'));
-  if (it.maybe && !it.edited && it.kind === 'changed') tags.push(T('warn', 'clock', 'Check the end', "The block in the photo looks a different length from your calendar. No time is printed on it, so it was measured from the grid by one model only. Compare with the photo and tick it if the end really changed."));
-  else if (it.maybe && !it.edited) tags.push(T('warn', 'clock', 'Maybe moved', "The photo puts this meeting at a different time than your calendar, but no time is printed on it, so the AI measured it from the grid and the two models didn't confirm it. Compare with the photo and tick it if it really moved."));
+  const ask = lookQ(it);
+  if (ask) lines += `<div class="ask">${icon('info')}<span>${esc(ask)}</span></div>`;
   if (it.weeklyFrom && it.weekly && !it.ignore) tags.push(T('ok', 'repeat', 'Weekly', 'Seen at the same time last week, so it will be added as a weekly series.'));
-  if (it.clashes && it.clashes.length && !it.ignore) tags.push(T('warn', 'clash', 'Clashes with ' + it.clashes.length + ' meeting' + (it.clashes.length > 1 ? 's' : ''), 'You already have ' + it.clashes.map(c => '“' + c.title + '”').join(' and ') + ' at this time.'));
   if (it.kind === 'mine') tags.push(T('', '', it.seriesId ? 'Yours · repeats' : 'Yours', "You added this meeting yourself. Relay removes it only if it's ticked, and Undo brings it back."));
   if (it.kind === 'canceled' && it.own) tags.push(T('', '', it.seriesId ? 'Yours · this day only' : 'Yours', it.seriesId ? 'You added this repeating meeting yourself. Only this day is removed; the other weeks stay. Undo brings it back.' : "You added this meeting yourself. Undo brings it back."));
   if (it.ignore) tags.push(T('', '', "Won't be suggested again", 'You chose to ignore this meeting. Tap the row and choose "Suggest this meeting again" to undo.'));
   if (disagree) {
     const opt = (o, i) => { const w2 = when(o, r.homeTz); return `<button type="button" class="choice" data-pick="${i}" data-i="${it.idx}" aria-pressed="${it.pick === i}">
-      <small>${esc(modelShort(r.doubleCheck ? r.doubleCheck.models[i] : ''))}</small>${dayDiffers(it) ? esc(w2.day) + ' ' : ''}${esc(w2.time.replace(/ [A-Z]{2,5}$/, ''))}</button>`; };
+      ${dayDiffers(it) ? esc(w2.day) + ' ' : ''}${esc(w2.time.replace(/ [A-Z]{2,5}$/, ''))}</button>`; };
     lines += `<div class="choices">${opt(Object.assign({ date: it.date }, it.optA), 0)}${opt(Object.assign({ date: it.date }, it.alt), 1)}</div>`;
   }
   if (it.weeklyFrom && it.kind === 'new' && !it.ignore) {
@@ -1790,7 +1819,7 @@ function rowHtml(it, g) {
           : 'This meeting repeats in your calendar. Ticking above only removes ' + (n > 1 ? 'these ' + n + ' days' : 'this day') + '.'}</span></span></label>`;
     }
   }
-  if (it.clashes && it.clashes.length && !it.ignore) lines += it.clashes.map(c => `<div class="clashline">Clashes with ${esc(c.title)}, ${esc(fmtRange(c.start, c.end, r.homeTz))}</div>`).join('');
+  if (it.clashes && it.clashes.length && !it.ignore) lines += `<div class="clashline">${icon('clash')}Clashes with ${esc(it.clashes.map(c => c.title).join(', '))}</div>`;
   const on = it.sel && !it.ignore;
   return `<div class="row ${editable ? 'tap' : ''} ${on ? '' : 'off'} ${it.ignore ? 'ignored' : ''}" data-i="${it.idx}">
     <label class="cb" aria-label="Include ${esc(it.title)}"><input type="checkbox" data-i="${it.idx}" ${on ? 'checked' : ''} ${it.ignore ? 'disabled' : ''}>
