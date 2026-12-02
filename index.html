@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = '596e50e294';</script>
+<script>window.TRACE_VER = '59f1e98e4a';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -6083,6 +6083,13 @@ function aiChartHtml(days, limit) {
     <div class="ax"><span>${esc(aiDayLabel(days[0].day, true))}</span><span>Today</span></div></div>`
   );
 }
+const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
+/** "29 photos · 58 requests (29 double-checked: two models read each)", or just the requests. */
+const featLine = f =>
+  f.photos != null
+    ? `${plural(f.photos, 'photo')} · ${plural(f.calls, 'request')}` +
+      (f.doubled ? ` (${f.doubled === f.photos ? 'all' : f.doubled} double-checked: two models read each)` : '')
+    : plural(f.calls, 'request');
 function renderAi() {
   const el = $('aiBox');
   if (!el || !aiU) return;
@@ -6124,8 +6131,8 @@ function renderAi() {
     .map(
       f =>
         `<div class="srow"><span class="txt"><span class="lbl">${esc(f.label)}` +
-        `</span><span class="val" style="display:block">${f.calls} request` +
-        `${f.calls === 1 ? '' : 's'}</span></span><b class="tnum">${esc(fmtUsd(f.usd, true))}</b></div>`
+        `</span><span class="val" style="display:block">${esc(featLine(f))}</span></span>` +
+        `<b class="tnum">${esc(fmtUsd(f.usd, true))}</b></div>`
     )
     .join('');
   const mods = u.models
