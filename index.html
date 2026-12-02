@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = 'fc4188ab27';</script>
+<script>window.TRACE_VER = 'e0d65e2190';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -456,6 +456,8 @@
   .hs-prev { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 3px; background: var(--surface-2); }
   .hs-prev b { font-size: 16px; }
   .hs-prev span { font-size: 13px; color: var(--muted); }
+  .hs-nh { margin-top: 8px; font-size: 12px !important; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--faint) !important; }
+  .hs-notes { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.45; color: var(--fg); max-height: 220px; overflow-y: auto; padding: 8px 10px; border-radius: 10px; background: var(--surface-2); }
   .hs-add .hs-av { background: var(--surface-2); color: var(--fg); } .hs-add .hs-av .i { width: 18px; height: 18px; }
   /* the invite email, the way Google lays it out */
   .hs-mail { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); font-size: 13.5px; }
@@ -8099,7 +8101,7 @@ async function reviewHand(x, to, btn) {
           ? `${icon('info')}<span>${r.seen ? 'Couldn’t check' : 'Can’t see'} whether ${esc(r.name)} is free.</span>`
           : `${icon('clash')}<span>${esc(r.name)} is busy ${esc(fmtT(r.busy.start, tz))} – ` +
             `${esc(fmtT(r.busy.end, tz))}. You can still hand it over.</span>`;
-    const cleanCopy = 'Clean copy: who sent it to you, the original guests and notes aren’t included.';
+    const cleanCopy = hsCleanNote(r.left);
     const staysNote =
       `Yours stays, marked “Handed to ${esc(r.name)}”, and stops blocking your time. Undo takes it all back` +
       (hsMail ? ' and emails them that it’s cancelled.' : '.');
@@ -8121,7 +8123,8 @@ async function reviewHand(x, to, btn) {
       (hsMail && r.mode === 'invite'
         ? `<div class="eyebrow">The email ${esc(r.name)} gets</div>${hsEmailPreview(r, to)}`
         : `<div class="eyebrow">What ${esc(r.name)} sees</div>
-    <div class="hs-prev"><b>${esc(r.title)}</b><span class="tnum">${esc(when)}</span>${preview}</div>`) +
+    <div class="hs-prev"><b>${esc(r.title)}</b><span class="tnum">${esc(when)}</span>${preview}` +
+          `${hsNotesHtml(r.notes)}</div>`) +
       `<div class="two"><button class="btn" type="button" id="hsBack">Back</button>` +
       `<button class="btn ink" type="button" id="hsGo">${icon('send')}${hsMail && r.mode === 'invite' ? 'Send invite' : 'Hand over'}</button></div>`;
     $('hsBack').onclick = () => openHand(x);
@@ -8135,6 +8138,27 @@ async function reviewHand(x, to, btn) {
   paint();
 }
 let hsMail = false;
+
+/** The invite's notes as they go along (already cleaned on the server). */
+function hsNotesHtml(notes) {
+  return notes ? `<span class="hs-nh">Notes</span><div class="hs-notes">${esc(notes)}</div>` : '';
+}
+
+/** What the clean copy leaves out, counted, so you can trust what goes. */
+function hsCleanNote(left) {
+  const l = left || {},
+    n = (k, one, many) => (l[k] ? l[k] + ' ' + (l[k] === 1 ? one : many) : '');
+  const out = [
+    n('personal', 'line with personal details', 'lines with personal details'),
+    n('contact', 'line with an email or phone number', 'lines with an email or phone number'),
+    n('source', 'line about who sent it', 'lines about who sent it')
+  ].filter(Boolean);
+  return (
+    'Clean copy: the notes go along, but not who sent it to you, the original guests, emails, phone numbers ' +
+    'or personal details like SSN or date of birth.' +
+    (out.length ? ' Left out here: ' + out.join(', ') + '.' : '')
+  );
+}
 
 /** Google's invite time, the way its emails write it: "Thu Dec 3, 2026 10am – 11am (EST)". */
 function gInviteWhen(start, end, tz) {
@@ -8168,7 +8192,7 @@ function hsEmailPreview(r, to) {
     <div class="hm-subj">Invitation: ${esc(r.title)} @ ${esc(when)} (${esc(r.me || 'you')})</div>
     <div class="hm-body"><b class="hm-title">${esc(r.title)}</b>
       <span class="tnum">${esc(when)}</span>
-      <span>Organizer: ${esc(r.me || 'you')}</span>${body}
+      <span>Organizer: ${esc(r.me || 'you')}</span>${body}${hsNotesHtml(r.notes)}
       <div class="hm-rsvp"><span>Reply</span><i>Yes</i><i>No</i><i>Maybe</i></div>
       <small>Invitation from Google Calendar</small></div></div>` +
     `<div class="hint" style="margin:-6px 0 0">Google writes and sends this email, with your address as the ` +
