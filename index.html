@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = 'adfdc399e6';</script>
+<script>window.TRACE_VER = 'fc4188ab27';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -6659,7 +6659,8 @@ function ivStatus(x) {
       'Handed to ' +
         x.handed.name +
         (x.handed.mode === 'invite'
-          ? ' · ' +
+          ? (x.handed.emailed ? ' · invite emailed' : '') +
+            ' · ' +
             ({ accepted: 'accepted', declined: 'declined', tentative: 'maybe' }[x.handed.resp] || 'no reply yet')
           : '')
     ];
@@ -6895,7 +6896,12 @@ function openIvDetail(id) {
   const st = ivStatus(x);
   if (x.handed) {
     const reply = { accepted: 'accepted', declined: 'declined', tentative: 'maybe' }[x.handed.resp] || 'no reply yet';
-    const asInvite = x.handed.mode === 'invite' ? ' as an invite from you (' + reply + ')' : '';
+    const asInvite =
+      x.handed.mode === 'invite'
+        ? (x.handed.emailed ? ' as an invite Google emailed them (' : ' as an invite from you, no email (') +
+          reply +
+          ')'
+        : '';
     know.push([
       'ok',
       'send',
