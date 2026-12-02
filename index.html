@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = 'b5dafe8fee';</script>
+<script>window.TRACE_VER = '208ca6d925';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -1312,7 +1312,10 @@ const cacheGet = (c, k) => {
   return e && e.d === preDay() && Date.now() - e.at < PRE_SHOW_MS ? e.v : null;
 };
 const cacheOld = (c, k) => !c[k] || Date.now() - c[k].at > PRE_FRESH_MS;
+/** Things to forget when Relay changes your calendar (each registers itself: calChanged.push(fn)). */
+const calChanged = [];
 function dropPrefetch() {
+  calChanged.forEach(fn => fn());
   preGen++;
   agCache = {};
   bdCache = {};
@@ -3732,6 +3735,12 @@ let tdProj = ''; // the project whose meetings stand out in the timeline ('' = a
 let tdWeekOpen = store.get('tdWeek') === '1';
 const tdWeekData = {}; // monday → { at, days, rows }
 const TD_WEEK_FRESH_MS = 3 * 60000;
+// a change made in Relay: fetch the week again next time, showing the old numbers until it's back
+let tdWeekGen = 0;
+calChanged.push(() => {
+  tdWeekGen++;
+  Object.keys(tdWeekData).forEach(k => (tdWeekData[k].at = 0));
+});
 
 /** A meeting you have (same rule as the server's isMeeting_): not someone else's interview, declined, free, blocked, held or time off. */
 const isMeeting = e => !e.forOther && e.resp !== 'declined' && !e.free && !e.block && !e.hold && !e.ooo;
@@ -3838,18 +3847,21 @@ function tdWeekHtml(a, counts) {
 async function tdWeekLoad(mon, day) {
   if (tdWeekLoad.busy === mon) return;
   tdWeekLoad.busy = mon;
+  const gen = tdWeekGen;
+  let show = false;
   try {
     const r = await run('weekCounts', day);
-    tdWeekData[mon] = Object.assign({ at: Date.now() }, r);
-    if (view === 'today' && ag && weekMonday(wday(ag.from + 3600000)) === mon) renderToday();
+    // the calendar changed while this was loading: keep the numbers, but fetch again
+    tdWeekData[mon] = Object.assign({ at: gen === tdWeekGen ? Date.now() : 0 }, r);
+    show = true;
   } catch (e) {
     if (!tdWeekData[mon] || tdWeekData[mon].err) {
       tdWeekData[mon] = { at: Date.now(), err: true };
-      if (view === 'today') renderToday();
+      show = true;
     }
-  } finally {
-    tdWeekLoad.busy = '';
   }
+  tdWeekLoad.busy = '';
+  if (show && view === 'today' && ag && weekMonday(wday(ag.from + 3600000)) === mon) renderToday();
 }
 
 /** Wires the card; the picked project's meetings stand out in the timeline. */
@@ -4301,7 +4313,7 @@ function todayHtml(ag, agOffset) {
   const reply = mine.filter(e => e.resp === 'needsAction' && e.end > now).length;
   let html = tdHead(agOffset, ag.from, tz);
   let n = isToday ? ag.next : null;
-  if (n && n.end <= now) n = mine.find(e => e.end > now) || null; // the saved copy is a few minutes old
+  if (isToday && (!n || n.end <= now)) n = mine.find(e => e.end > now) || null; // the saved copy may be a few minutes old
   const away = evs.find(e => e.ooo && e.start < ag.to && e.end > ag.from && e.end > now);
   const stillOnN = mine.filter(e => e.end > now).length;
   const stillOn = stillOnN ? ' · ' + stillOnN + ' meeting' + (stillOnN === 1 ? '' : 's') + ' still on' : '';
