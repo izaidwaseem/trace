@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = '191f072c02';</script>
+<script>window.TRACE_VER = '6251841fef';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -155,6 +155,9 @@
   /* project code chip = the project's Google Calendar colour */
   .chip { display: inline-grid; place-items: center; min-width: 44px; height: 44px; padding: 0 8px; border-radius: 12px;
     font: 600 13px/1 var(--mono); letter-spacing: .02em; color: #fff; background: var(--pc, var(--faint)); flex: none; }
+  .chip.ichip { background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); }
+  .chip.ichip .i { width: 14px; height: 14px; }
+  .chip-gap { display: inline-block; width: 30px; flex: none; }
   .chip.sm { min-width: 30px; height: 24px; border-radius: 7px; font-size: 11px; padding: 0 6px; }
 
   /* project rows on home */
@@ -322,8 +325,9 @@
   .pcnt { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px 3px 3px; min-height: 32px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--fg); font: inherit; cursor: pointer; }
   .pcnt b { font-size: 15px; font-weight: 650; }
   .pcnt.on { border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
-  .chip.pc-iv { --pc: #6b5bd2; }
-  .chip.pc-other { --pc: var(--faint); }
+  .pc-w { font-size: 13px; font-weight: 500; color: var(--muted); }
+  .pcnt .pc-w { color: var(--fg); padding-left: 6px; }
+  .pcnt .ichip + .pc-w { padding-left: 0; }
   .pc-week { display: grid; grid-template-columns: minmax(52px, auto) repeat(5, minmax(0, 1fr)); gap: 2px 4px; align-items: center; border-top: 1px solid var(--line); padding-top: 8px; }
   .pc-week > .skel-row, .pc-week > .muted { grid-column: 1 / -1; }
   .pc-d { display: grid; justify-items: center; gap: 0; border: 0; background: none; color: var(--muted); font: 500 11px var(--font); cursor: pointer; padding: 4px 0; border-radius: 8px; min-height: 36px; }
@@ -959,7 +963,7 @@
     <div class="section">
       <div class="picks" id="actFilter" role="group" aria-label="Show"></div>
       <div class="group hist" id="hist"></div>
-      <div class="hint">Undo puts your calendar back the way it was before that change. <span class="cnt" id="histCnt"></span></div>
+      <div class="hint">Undo puts your calendar back the way it was before that change.</div>
     </div>
   </section>
 
@@ -1589,6 +1593,9 @@ const pcolor = p => (GCOLORS[p && p.colorId] || GCOLORS[''])[1];
 const chip = (p, sm) =>
   `<span class="chip ${sm ? 'sm' : ''}" style="${pcolor(p) ? '--pc:' + pcolor(p) : ''}">` +
   `${esc(p ? p.code : '?')}</span>`;
+/** A chip for things that aren't a project (blocks, voice notes, interviews…): an icon, not a made-up code. */
+const iconChip = (name, label) =>
+  `<span class="chip sm ichip" role="img" aria-label="${esc(label)}">${icon(name)}</span>`;
 const tzName = tz => {
   const t = TZS.find(x => x[0] === tz);
   return t ? t[1] : tz;
@@ -2068,7 +2075,6 @@ function renderHist() {
     actFilter === 'all'
       ? Hall
       : Hall.filter(h => histKind(h) === actFilter || (histKind(h) === 'undo' && actFilter === 'all'));
-  $('histCnt').textContent = H.length ? H.length : '';
   if (!H.length) {
     const emptyMsg =
       actFilter === 'all' ? 'Changes Relay makes to your calendar will show up here.' : 'Nothing of this kind yet.';
@@ -2157,9 +2163,9 @@ function histRow(h, H, timeFmt) {
     : '';
   return (
     `<div class="act ${isUndo ? 'is-undo' : ''} ${undone ? 'is-undone' : ''}">
-    ${chip(p || { code: h.code === 'VOICE' ? 'MIX' : h.code }, true)}
+    ${p ? chip(p, true) : iconChip(ico, kind)}
     <div class="txt"><div class="ht">${esc(title)}</div>
-      <div class="when"><span class="hk">${icon(ico)}${kind}</span> · ${esc(timeFmt.format(h.ts))}` +
+      <div class="when"><span class="hk">${p ? icon(ico) : ''}${kind}</span> · ${esc(timeFmt.format(h.ts))}` +
     `${undone ? ' · <span class="undone">Undone</span>' : ''}</div></div>
     <div class="act-end"><div class="small">${countsHtml(h.added, h.updated, h.removed)}</div>
       ${undoBtn}</div>
@@ -3727,13 +3733,17 @@ const keyOrder = keys => {
   const ids = (S.profiles || []).map(p => p.id).concat(['iv', 'other']);
   return keys.slice().sort((a, b) => ids.indexOf(a) - ids.indexOf(b));
 };
+/** A project's chip; interviews and the rest get a word (a code like "IV" meant nothing). */
 const keyChip = k =>
   k === 'iv'
-    ? '<span class="chip sm pc-iv">IV</span>'
+    ? `${iconChip('listcheck', 'Interviews')}<span class="pc-w">Interviews</span>`
     : k === 'other'
-      ? '<span class="chip sm pc-other">Other</span>'
+      ? '<span class="pc-w">Other</span>'
       : chip(prof(k), true);
-const keyName = k => (k === 'iv' ? 'Interviews' : k === 'other' ? 'Other meetings' : (prof(k) || {}).name || '');
+/** The grid's row label: the project's chip, or the word. */
+const keyRowLabel = k =>
+  k === 'iv' || k === 'other' ? `<span class="pc-w">${keyName(k)}</span>` : chip(prof(k), true);
+const keyName = k => (k === 'iv' ? 'Interviews' : k === 'other' ? 'Other' : (prof(k) || {}).name || '');
 
 /** The Monday of the week a workday is in. */
 function weekMonday(d) {
@@ -3807,7 +3817,7 @@ function tdWeekHtml(a, counts) {
       .join('');
   const cell = (n, d) => `<span class="pc-n tnum ${d === day ? 'cur' : ''} ${n ? '' : 'zero'}">${n || '–'}</span>`;
   const body = keys
-    .map(k => `<span class="pc-k">${keyChip(k)}</span>` + rows[k].map((n, i) => cell(n, w.days[i])).join(''))
+    .map(k => `<span class="pc-k">${keyRowLabel(k)}</span>` + rows[k].map((n, i) => cell(n, w.days[i])).join(''))
     .join('');
   const totals = w.days.map((d, i) => keys.reduce((n, k) => n + rows[k][i], 0));
   return (
@@ -3874,6 +3884,12 @@ let ag = null,
   agAt = 0;
 const fmtT = (ms, tz) =>
   new Intl.DateTimeFormat('en-US', { timeZone: tz, hour: 'numeric', minute: '2-digit' }).format(ms);
+/** "10 – 10:30 PM", "11:30 PM – 1 AM": a time span, short enough for a phone row. */
+const fmtSpan = (a, b, tz) => {
+  const x = fmtT(a, tz).replace(':00', ''),
+    y = fmtT(b, tz).replace(':00', '');
+  return (x.slice(-2) === y.slice(-2) ? x.slice(0, -3) : x) + ' – ' + y;
+};
 const fmtDur = m => (m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : ''));
 function inLabel(ms) {
   const m = Math.round((ms - Date.now()) / 60000);
@@ -4097,7 +4113,7 @@ function tdRow(e, tz, now, extra) {
     <span class="tdr-b"><span class="tdr-n">${icon('away')}` +
       `<span class="tdr-x">${esc(e.title || 'Out of office')}</span></span>` +
       `<span class="tdr-s">Until ${esc(fmtDay(e.end, tz).replace(/,.*/, ''))} ` +
-      `${esc(fmtT(e.end, tz))} · others see “Busy”</span>` +
+      `${esc(fmtT(e.end, tz))}</span>` +
       `</span>${icon('chev', 'chev')}</div>`
     );
   if (e.hold) {
@@ -4121,7 +4137,7 @@ function tdRow(e, tz, now, extra) {
     <span class="tdr-t tnum">${esc(fmtT(e.start, tz))}<small>${tdSub(e)}</small></span>
     <span class="tdr-b"><span class="tdr-n">${icon('lock')}` +
       `<span class="tdr-x">${esc(e.title || 'Blocked')}</span></span>` +
-      `<span class="tdr-s">Blocked until ${esc(fmtT(e.end, tz))} · others see “Busy”</span>` +
+      `<span class="tdr-s">Blocked until ${esc(fmtT(e.end, tz))}</span>` +
       `</span>${icon('chev', 'chev')}</div>`
     );
   const p = prof(e.proj),
@@ -4309,7 +4325,7 @@ function todayHtml(ag, agOffset) {
       : `<div class="ivhero"><span class="eyebrow">Next up</span><div class="ivh-name">Nothing else today</div></div>`;
   const ofTotal = isToday ? `<small> of ${total}</small>` : '';
   const longestFree = longest ? esc(fmtHm(Math.round((longest.end - longest.start) / 60000))) : '–';
-  const longestAt = longest ? 'longest free · ' + esc(fmtT(longest.start, tz)) : 'no free gap';
+  const longestAt = longest ? 'free from ' + esc(fmtT(longest.start, tz).replace(':00', '')) : 'no free gap';
   const replyNote = reply ? ` · ${reply} need${reply === 1 ? 's' : ''} a reply` : '';
   html +=
     `<div class="tdstats">
@@ -4399,7 +4415,7 @@ function todayHtml(ag, agOffset) {
     if (lastEnd === null || until - lastEnd < 30 * 60000) return;
     const label =
       `<span><b>Free ${esc(fmtDur(Math.round((until - lastEnd) / 60000)))}</b> · ` +
-      `${esc(fmtT(lastEnd, tz))} – ${esc(fmtT(until, tz))}</span>`;
+      `${esc(fmtSpan(lastEnd, until, tz))}</span>`;
     const w = blkWindow(wday(lastEnd)),
       inWin = lastEnd < w.to && until > w.from; // only your workday hours
     if (canBlock && until > now && inWin) gapsBlockable = true;
@@ -5450,7 +5466,7 @@ function clashesHtml() {
         `aria-label="Open in Google Calendar">${icon('external')}</a>`
       : '';
     return (
-      `<div class="cl-m">${p ? chip(p, true) : '<span class="chip sm" style="opacity:.4">·</span>'}
+      `<div class="cl-m">${p ? chip(p, true) : '<span class="chip-gap" aria-hidden="true"></span>'}
       <div class="grow"><div class="t">${esc(m.title)}</div>` +
       `<div class="s tnum">${esc(fmtT(m.start, tz))} – ${esc(fmtT(m.end, tz))}` +
       `${otherSide(m) ? ' · ' + esc(otherSide(m)) : ''}` +
