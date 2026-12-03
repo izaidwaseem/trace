@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = 'bfcd577e77';</script>
+<script>window.TRACE_VER = '7225a9448b';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -2705,6 +2705,10 @@ function rowHtml(it, g) {
     lines +=
       `<div class="was">Looks like your “${esc(it.maybeFrom.title)}” moved here from ` +
       `${esc(fmtDay(it.maybeFrom.start, r.homeTz).replace(/,.*/, ''))}.</div>`;
+  if (it.fullFrom && it.kind === 'new' && !it.edited && it.srcTitle && it.title !== it.srcTitle)
+    lines +=
+      `<div class="was">Full title from your ${esc(fmtDay(it.fullFrom, r.homeTz))} meeting; ` +
+      `the photo shows “${esc(it.srcTitle)}”.</div>`;
   const ask = lookQ(it);
   if (ask) lines += `<div class="ask">${icon('info')}<span>${esc(ask)}</span></div>`;
   if (it.weeklyFrom && it.weekly && !it.ignore)
