@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = 'bb8176e26d';</script>
+<script>window.TRACE_VER = 'e3709b93e8';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -497,6 +497,8 @@
   .hs-people { display: grid; gap: 8px; }
   .hs-p { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit; cursor: pointer; }
   .hs-p:hover { border-color: var(--line-strong); }
+  .hs-p[disabled] { cursor: default; opacity: .6; }
+  .hs-p[disabled]:hover { border-color: var(--line); }
   .hs-av { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: var(--ink-fg); background: var(--ink); flex: none; }
   .hs-p .t { flex: 1; min-width: 0; }
   .hs-p .t b { display: block; }
@@ -7279,7 +7281,8 @@ function openIvDetail(id) {
     know.push([
       'ok',
       'send',
-      `Handed to ${x.handed.name}${asInvite}. It no longer blocks your time. Undo it in Activity.`
+      `Handed to ${x.handed.name}${asInvite}. It no longer blocks your time. ` +
+        `Hand it to someone else below, or undo it in Activity.`
     ]);
   }
   if (!past)
@@ -7339,13 +7342,15 @@ function openIvDetail(id) {
     ? ownHint
     : `<div class="ivs-lock">${icon('shield')}<span>${esc(x.why || 'Relay can’t change this one.')}` +
       ` You can still hand it over: Relay sends a clean copy.</span></div>`;
-  const acts =
-    live && !x.handed
+  const acts = !live
+    ? ''
+    : x.handed
       ? `<div class="ivs-acts">
+        <button class="btn ink" type="button" id="ivsHand">${icon('send')}Hand to someone else</button></div>`
+      : `<div class="ivs-acts">
         <button class="btn ink" type="button" id="ivsHand">${icon('send')}Hand over</button>
         ${editBtns}</div>
-      ${lockLine}`
-      : '';
+      ${lockLine}`;
   $('ivsBody').innerHTML =
     `<div class="ivs-h"><h2 id="ivsTitle">${esc(ivName(x))}</h2>` +
     `<button class="iconbtn" type="button" id="ivsClose" aria-label="Close">${icon('x')}</button></div>
@@ -7521,7 +7526,14 @@ function boardHtml(bd, bdDay) {
           inner += blk('busy', b.start, b.end, '');
         });
       handed.forEach(x => {
-        inner += blk('iv got', x.start, x.end, `<b>${esc(x.company || x.who || 'Interview')}</b><span>from you</span>`);
+        inner += blk(
+          'iv got',
+          x.start,
+          x.end,
+          `<b>${esc(x.company || x.who || 'Interview')}</b><span>from you</span>`,
+          `tabindex="0" role="button" data-bid="${esc(x.id)}" aria-label="${esc(ivName(x))}, ` +
+            `${esc(fmtT(x.start, tz))}, with ${esc(x.handed.name)}. Drag to someone else to hand it on."`
+        );
       });
     }
     return (
@@ -7557,7 +7569,8 @@ function boardHtml(bd, bdDay) {
   const key = [];
   if (ivs.some(x => !x.handed))
     key.push(['<i class="lg-blk iv" aria-hidden="true"></i>', 'Drag onto someone to hand over']);
-  if (ivs.some(x => x.handed)) key.push(['<i class="lg-blk got" aria-hidden="true"></i>', 'Handed over']);
+  if (ivs.some(x => x.handed))
+    key.push(['<i class="lg-blk got" aria-hidden="true"></i>', 'Handed over · drag to hand it on']);
   if (mine.some(e => e.block)) key.push(['<i class="lg-blk blocked" aria-hidden="true"></i>', 'Your blocked time']);
   if (mine.some(e => !e.block) || bd.people.some(p => p.busy.length))
     key.push(['<i class="lg-blk busy" aria-hidden="true"></i>', 'Busy']);
@@ -7587,6 +7600,7 @@ function bindBoardDrag(ivs) {
   };
   grid.querySelectorAll('[data-bid]').forEach(el => {
     const x = ivs.find(i => i.id === el.dataset.bid);
+    const from = el.closest('.bcol').dataset.col; // 'me', or who has it now
     el.onkeydown = e => {
       if (e.key === 'Enter' || e.key === ' ') {
         e.preventDefault();
@@ -7620,7 +7634,10 @@ function bindBoardDrag(ivs) {
         grid
           .querySelectorAll('.bcol')
           .forEach(c =>
-            c.classList.toggle('over', c.dataset.col === col && col !== 'me' && !c.classList.contains('off'))
+            c.classList.toggle(
+              'over',
+              c.dataset.col === col && col !== 'me' && col !== from && !c.classList.contains('off')
+            )
           );
       };
       const up = ev => {
@@ -7632,7 +7649,9 @@ function bindBoardDrag(ivs) {
         if (drag) {
           drag.remove();
           const col = ev.type === 'pointerup' ? colAt(ev.clientX, ev.clientY) : null;
-          if (col && col !== 'me') {
+          if (col === 'me' && from !== 'me')
+            toast(`To take it back from ${x.handed.name}, undo the hand-over in Activity.`);
+          else if (col && col !== 'me' && col !== from) {
             const off = grid.querySelector(`.bcol[data-col="${CSS.escape(col)}"]`).classList.contains('off');
             if (off) toast('That calendar isn’t shared with you yet.');
             else openHand(x, col);
@@ -8344,10 +8363,11 @@ async function openHand(x, preTo) {
   const tz = S.settings.homeTz;
   const who = esc([x.who, x.company].filter(Boolean).join(' · ') || x.title);
   const dur = esc(fmtDur(Math.round((x.end - x.start) / 60000)));
+  const now = x.handed ? `<br><span class="muted">With ${esc(x.handed.name)} now</span>` : '';
   const head =
-    `<h2 id="hsTitle">Hand over</h2>
+    `<h2 id="hsTitle">${x.handed ? 'Hand to someone else' : 'Hand over'}</h2>
     <div class="small"><b>${who}</b><br>` +
-    `<span class="muted">${esc(fmtDay(x.start, tz))}, ${esc(fmtT(x.start, tz))} your time · ${dur}</span></div>`;
+    `<span class="muted">${esc(fmtDay(x.start, tz))}, ${esc(fmtT(x.start, tz))} your time · ${dur}</span>${now}</div>`;
   $('hsBody').innerHTML = head + skelRows(3);
   openSheet('handSheet', closeHand);
   try {
@@ -8363,30 +8383,33 @@ async function openHand(x, preTo) {
   if (hsIv !== x) return;
   $('hsBody').innerHTML =
     head +
-    `<div class="hs-people">${bootPeople.map(hsPersonRow).join('')}` +
+    `<div class="hs-people">${bootPeople.map(p => hsPersonRow(p, x)).join('')}` +
     `<button type="button" class="hs-p hs-add" id="hsAdd"><span class="hs-av">${icon('plus')}</span>` +
     `<span class="t"><b>Add someone by email</b><span>No calendar sharing needed</span></span></button></div>
     <button class="btn block" type="button" id="hsClose">Cancel</button>`;
   $('hsClose').onclick = closeHand;
   $('hsAdd').onclick = () => hsAddForm(x, head);
   $('hsBody')
-    .querySelectorAll('[data-to]')
+    .querySelectorAll('[data-to]:not([disabled])')
     .forEach(b => (b.onclick = () => reviewHand(x, b.dataset.to, b)));
-  if (preTo) {
+  if (preTo && x.handed && x.handed.to === preTo) toast(`${x.handed.name} already has this one.`);
+  else if (preTo) {
     const b = $('hsBody').querySelector(`[data-to="${CSS.escape(preTo)}"]`);
     reviewHand(x, preTo, b || $('hsClose'));
   }
 }
 
 /** One person in the hand-over list, with how the interview reaches them. */
-function hsPersonRow(p) {
-  const sends =
-    p.level === 'edit'
+function hsPersonRow(p, x) {
+  const has = x && x.handed && x.handed.to === p.email;
+  const sends = has
+    ? 'Has it now'
+    : p.level === 'edit'
       ? 'Goes straight onto their calendar'
       : p.level === 'see'
         ? 'Sent as an invite from you'
         : 'Calendar not shared · invite by email';
-  return `<button type="button" class="hs-p" data-to="${esc(p.email)}">
+  return `<button type="button" class="hs-p" data-to="${esc(p.email)}"${has ? ' disabled aria-disabled="true"' : ''}>
       <span class="hs-av">${esc(p.name[0])}</span>
       <span class="t"><b>${esc(p.name)}</b><span>${sends}</span></span>${icon('chev', 'chev')}</button>`;
 }
@@ -8475,9 +8498,14 @@ async function reviewHand(x, to, btn) {
           : `${icon('clash')}<span>${esc(r.name)} is busy ${esc(fmtT(r.busy.start, tz))} – ` +
             `${esc(fmtT(r.busy.end, tz))}. You can still hand it over.</span>`;
     const cleanCopy = hsCleanNote(r, hsFiles);
-    const staysNote =
-      `Yours stays, marked “Handed to ${esc(r.name)}”, and stops blocking your time. Undo takes it all back` +
-      (hsMail ? ' and emails them that it’s cancelled.' : '.');
+    const f = r.from;
+    const staysNote = f
+      ? `It comes off ${esc(f.name)}’s calendar` +
+        (f.emailed ? ' (Google emails them it’s cancelled)' : '') +
+        `, so only ${esc(r.name)} has it. Whose interview it is stays the same. ` +
+        `Undo gives it back to ${esc(f.name)}.`
+      : `Yours stays, marked “Handed to ${esc(r.name)}”, and stops blocking your time. Undo takes it all back` +
+        (hsMail ? ' and emails them that it’s cancelled.' : '.');
     const preview =
       hsWhereHtml(r) + r.lines.map(l => `<span>${esc(l.length > 70 ? l.slice(0, 68) + '…' : l)}</span>`).join('');
     const mailToggle =
@@ -8493,7 +8521,7 @@ async function reviewHand(x, to, btn) {
         `it, and may need to ask them for access.</div>`
       : '';
     $('hsBody').innerHTML =
-      `<h2 id="hsTitle">Hand over to ${esc(r.name)}?</h2>
+      `<h2 id="hsTitle">${f ? `Hand to ${esc(r.name)} instead of ${esc(f.name)}?` : `Hand over to ${esc(r.name)}?`}</h2>
     <div class="hs-chk">
       <div style="color:var(--${r.busy && !r.busy.unknown ? 'moved' : 'fg'})">${busy}</div>
       <div>${how}</div>
@@ -8610,7 +8638,9 @@ async function doHand(x, to, email, files) {
       const res = await run('ivHand', { ids: x.ids, to, email: !!email, files: !!files });
       closeHand();
       afterIvChange(
-        `Handed to ${res.name}` + (res.emailed ? ' · invite emailed' : res.mode === 'invite' ? ' as an invite' : '')
+        `Handed to ${res.name}` +
+          (res.from ? ` instead of ${res.from}` : '') +
+          (res.emailed ? ' · invite emailed' : res.mode === 'invite' ? ' as an invite' : '')
       );
     } catch (e) {
       showError(e);
