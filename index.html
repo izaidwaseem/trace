@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.TRACE_VER = 'e3709b93e8';</script>
+<script>window.TRACE_VER = '53875229f8';</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
@@ -1476,6 +1476,7 @@ const ERR_UI = {
   photo: ['No photo', null, 'warn'],
   undo: ['Nothing to undo', null, 'warn'],
   form: ['Check the form', null, 'warn'],
+  doc: ['Couldn’t attach a document', 'Try again', 'warn'],
   notshared: ['Not shared with you yet', null, 'warn'],
   other: ['Something went wrong', 'Try again', 'err']
 };
@@ -8478,7 +8479,6 @@ async function reviewHand(x, to, btn) {
     `${fmtDay(r.start, tz)}, ${fmtT(r.start, tz)} – ${fmtT(r.end, tz)} your time` +
     (theirs && theirs !== tz ? ` · ${fmtT(r.start, theirs)} ${zoneWord(theirs)}` : '');
   hsMail = !!r.emailFirst;
-  hsFiles = false; // attaching the invite's own files is your call, each time
   const paint = () => {
     const how =
       r.mode === 'direct'
@@ -8497,7 +8497,13 @@ async function reviewHand(x, to, btn) {
           ? `${icon('info')}<span>${r.seen ? 'Couldn’t check' : 'Can’t see'} whether ${esc(r.name)} is free.</span>`
           : `${icon('clash')}<span>${esc(r.name)} is busy ${esc(fmtT(r.busy.start, tz))} – ` +
             `${esc(fmtT(r.busy.end, tz))}. You can still hand it over.</span>`;
-    const cleanCopy = hsCleanNote(r, hsFiles);
+    const cleanCopy = hsCleanNote(r);
+    const docs = r.docs || [];
+    const docLine = docs.length
+      ? `<div>${icon('listcheck')}<span>${esc(hsDocsText(docs))} Relay attaches its own copy, which only ` +
+        `${esc(r.name)} can open, so nothing depends on the original link. If one can’t be downloaded, ` +
+        `nothing is handed over.</span></div>`
+      : '';
     const f = r.from;
     const staysNote = f
       ? `It comes off ${esc(f.name)}’s calendar` +
@@ -8513,23 +8519,16 @@ async function reviewHand(x, to, btn) {
         ? `<label class="toggle"><span class="cb"><input type="checkbox" id="hsMail" ${hsMail ? 'checked' : ''}>` +
           `<span class="box">${icon('check')}</span></span>Email ${esc(r.name)} the invite</label>`
         : '';
-    const names = r.fileNames || [];
-    const fileToggle = names.length
-      ? `<label class="toggle"><span class="cb"><input type="checkbox" id="hsFiles" ${hsFiles ? 'checked' : ''}>` +
-        `<span class="box">${icon('check')}</span></span>Attach ${esc(names.length === 1 ? names[0] : names.length + ' files')}</label>` +
-        `<div class="hint" style="margin:-10px 0 0">The same file that’s on your invite: ${esc(r.name)} sees who owns ` +
-        `it, and may need to ask them for access.</div>`
-      : '';
     $('hsBody').innerHTML =
       `<h2 id="hsTitle">${f ? `Hand to ${esc(r.name)} instead of ${esc(f.name)}?` : `Hand over to ${esc(r.name)}?`}</h2>
     <div class="hs-chk">
       <div style="color:var(--${r.busy && !r.busy.unknown ? 'moved' : 'fg'})">${busy}</div>
       <div>${how}</div>
       <div>${icon('shield')}<span>${cleanCopy}</span></div>
+      ${docLine}
       <div>${icon('undo')}<span>${staysNote}</span></div>
     </div>` +
       mailToggle +
-      fileToggle +
       (hsMail && r.mode === 'invite'
         ? `<div class="eyebrow">The email ${esc(r.name)} gets</div>${hsEmailPreview(r, to)}`
         : `<div class="eyebrow">What ${esc(r.name)} sees</div>
@@ -8538,12 +8537,7 @@ async function reviewHand(x, to, btn) {
       `<div class="two"><button class="btn" type="button" id="hsBack">Back</button>` +
       `<button class="btn ink" type="button" id="hsGo">${icon('send')}${hsMail && r.mode === 'invite' ? 'Send invite' : 'Hand over'}</button></div>`;
     $('hsBack').onclick = () => openHand(x);
-    $('hsGo').onclick = () => doHand(x, to, r.mode === 'invite' && hsMail, hsFiles);
-    if ($('hsFiles'))
-      $('hsFiles').onchange = () => {
-        hsFiles = $('hsFiles').checked;
-        paint();
-      };
+    $('hsGo').onclick = () => doHand(x, to, r.mode === 'invite' && hsMail);
     if ($('hsMail'))
       $('hsMail').onchange = () => {
         hsMail = $('hsMail').checked;
@@ -8552,33 +8546,36 @@ async function reviewHand(x, to, btn) {
   };
   paint();
 }
-let hsMail = false,
-  hsFiles = false;
+let hsMail = false;
 
 /** The invite's notes as they go along (already cleaned on the server). */
 function hsNotesHtml(notes) {
   return notes ? `<span class="hs-nh">Notes</span><div class="hs-notes">${esc(notes)}</div>` : '';
 }
 
-/** What the clean copy leaves out, counted, so you can trust what goes. */
-function hsCleanNote(r, attaching) {
+/** What the copy carries and what it leaves out, counted, so you can trust what goes. */
+function hsCleanNote(r) {
   const l = r.left || {},
     n = (k, one, many) => (l[k] ? l[k] + ' ' + (l[k] === 1 ? one : many) : '');
   const out = [
-    n('personal', 'line with personal details', 'lines with personal details'),
-    n('contact', 'line with an email or phone number', 'lines with an email or phone number'),
-    n('source', 'line about who sent it', 'lines about who sent it'),
-    r.files && !attaching
-      ? (r.files === 1 ? 'the attached file' : r.files + ' attached files') + ' (unless you tick it below)'
-      : ''
+    n('personal', 'line with identity details', 'lines with identity details'),
+    n('source', 'line about who sent it', 'lines about who sent it')
   ].filter(Boolean);
   return (
-    'Copied as it is: the title, notes and their formatting, where it is' +
+    'Copied in full: the title, all the notes with their formatting, contact details, links, where it is' +
     (r.meet ? ', and the Google Meet with its Join button' : '') +
-    '. Never: who sent it to you or where it came from, the original guests, emails, phone numbers, ' +
-    'or personal details like SSN or date of birth.' +
+    '. Never: who sent it to you or where it came from, the original guests, links that carry a login, ' +
+    'or identity details like SSN, date of birth or a home address.' +
     (out.length ? ' Left out here: ' + out.join(', ') + '.' : '')
   );
+}
+
+/** "Resume (Jane_Doe.pdf, from xecurejobs.com) and Prep.docx (from Google Drive)." */
+function hsDocsText(docs) {
+  const one = d =>
+    d.name && d.label !== d.name ? `${d.label} (${d.name}, from ${d.from})` : `${d.label} (from ${d.from})`;
+  const all = docs.map(one);
+  return (all.length > 1 ? all.slice(0, -1).join(', ') + ' and ' + all[all.length - 1] : all[0]) + ':';
 }
 
 /** Where the meeting is, and whether the Meet's Join button comes along. */
@@ -8588,7 +8585,7 @@ function hsWhereHtml(r) {
       ? `<span>Where: ${esc(r.location.length > 70 ? r.location.slice(0, 68) + '…' : r.location)}</span>`
       : '') +
     (r.meet ? `<span>Google Meet attached · Join button</span>` : '') +
-    (hsFiles && (r.fileNames || []).length ? `<span>Attached: ${esc(r.fileNames.join(', '))}</span>` : '')
+    ((r.docs || []).length ? `<span>Attached: ${esc(r.docs.map(d => d.name || d.label).join(', '))}</span>` : '')
   );
 }
 
@@ -8632,10 +8629,10 @@ function hsEmailPreview(r, to) {
     `and Relay shows it on the interview.</div>`
   );
 }
-async function doHand(x, to, email, files) {
+async function doHand(x, to, email) {
   await withBusy($('hsGo'), 'Handing over…', async () => {
     try {
-      const res = await run('ivHand', { ids: x.ids, to, email: !!email, files: !!files });
+      const res = await run('ivHand', { ids: x.ids, to, email: !!email });
       closeHand();
       afterIvChange(
         `Handed to ${res.name}` +
@@ -8643,7 +8640,7 @@ async function doHand(x, to, email, files) {
           (res.emailed ? ' · invite emailed' : res.mode === 'invite' ? ' as an invite' : '')
       );
     } catch (e) {
-      showError(e);
+      showError(e, { retry: () => doHand(x, to, email) });
     }
   });
 }
